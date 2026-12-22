@@ -81,15 +81,28 @@ export function Minimap({
             strokeDasharray={edge.proposed ? '2 2' : undefined}
           />
         ))}
+        {layout.spouseEdges.map((se) => (
+          <line
+            key={se.id}
+            x1={offsetX + se.leftX * scale}
+            y1={offsetY + se.y * scale}
+            x2={offsetX + se.rightX * scale}
+            y2={offsetY + se.y * scale}
+            stroke="var(--text-accent-soft)"
+            strokeWidth={1.1}
+          />
+        ))}
         {layout.nodes.map((node) => {
           const isSelected = node.personId === selectedPersonId;
           const fill = isSelected
             ? 'var(--border-selected)'
-            : node.generation === 0
-              ? 'var(--macro-root-bg)'
-              : node.person.status === 'proposed'
-                ? 'var(--edge-proposed)'
-                : 'var(--edge-confirmed)';
+            : node.branch === 'unlinked'
+              ? 'var(--text-faint)'
+              : node.branch === 'root' && node.generation === 0
+                ? 'var(--macro-root-bg)'
+                : node.person.status === 'proposed'
+                  ? 'var(--edge-proposed)'
+                  : 'var(--edge-confirmed)';
           return (
             <rect
               key={node.nodeKey}

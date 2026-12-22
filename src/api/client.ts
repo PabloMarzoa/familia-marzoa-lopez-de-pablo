@@ -58,6 +58,20 @@ export async function createPerson(payload: {
   return handleResponse<{ person: Person; tree: FamilyTreeData }>(res);
 }
 
+export async function linkExistingPerson(payload: {
+  existingPersonId: string;
+  linkToPersonId: string;
+  linkRole: 'father' | 'mother' | 'child' | 'sibling' | 'spouse';
+  otherParentId?: string;
+}): Promise<{ person: Person; tree: FamilyTreeData }> {
+  const res = await fetch('/api/people/link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<{ person: Person; tree: FamilyTreeData }>(res);
+}
+
 export async function updatePerson(
   personId: string,
   payload: Partial<

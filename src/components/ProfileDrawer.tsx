@@ -40,6 +40,7 @@ import {
   formatLifespan,
   getFullName,
   getSiblings,
+  getSpouses,
 } from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
 
@@ -260,8 +261,23 @@ export function ProfileDrawer({
     }
   };
 
+  const handleRemoveSpouse = async (spouseId: string) => {
+    setSaving(true);
+    try {
+      const nextSpouseIds = (person.spouseIds || []).filter((id) => id !== spouseId);
+      const result = await updatePerson(person.id, { spouseIds: nextSpouseIds });
+      onTreeUpdated(result.tree);
+      showToast('ok', 'Vínculo de pareja eliminado.');
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'No se pudo eliminar el vínculo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const father = person.fatherId ? tree.people[person.fatherId] : undefined;
   const mother = person.motherId ? tree.people[person.motherId] : undefined;
+  const spouses = getSpouses(tree, person);
   const siblings = getSiblings(tree, person);
   const children = Object.values(tree.people)
     .filter((p) => p.fatherId === person.id || p.motherId === person.id)
@@ -494,6 +510,82 @@ export function ProfileDrawer({
               </div>
             </section>
 
+            {/* Spouses / Partners Quick Navigation */}
+            <section>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  Parejas / Cónyuges ({spouses.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onAddRelative(person.id, 'spouse')}
+                  className="text-xs font-medium text-[var(--text-accent)] hover:underline flex items-center gap-0.5"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Pareja
+                </button>
+              </div>
+
+              {spouses.length > 0 ? (
+                <div className="space-y-1.5">
+                  {spouses.map((sp) => {
+                    const sharedChildrenCount = children.filter(
+                      (c) =>
+                        (c.fatherId === person.id && c.motherId === sp.id) ||
+                        (c.motherId === person.id && c.fatherId === sp.id)
+                    ).length;
+                    const isExplicitSpouse = person.spouseIds?.includes(sp.id);
+
+                    return (
+                      <div
+                        key={sp.id}
+                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectPerson(sp.id)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                        >
+                          <PersonAvatar person={sp} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
+                              {getFullName(sp)}
+                            </div>
+                            <div className="text-xs text-[var(--text-muted)] truncate">
+                              {[
+                                formatLifespan(sp),
+                                sharedChildrenCount > 0
+                                  ? `${sharedChildrenCount} ${sharedChildrenCount === 1 ? 'hijo/a en común' : 'hijos en común'}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || 'Pareja'}
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                        </button>
+                        {isExplicitSpouse && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleRemoveSpouse(sp.id)}
+                            title="Desvincular pareja"
+                            aria-label={`Desvincular pareja ${getFullName(sp)}`}
+                            className="p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[#e59898] hover:bg-[#361e1e]/60 transition-colors shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-faint)] italic">
+                  Sin parejas registradas todavía.
+                </p>
+              )}
+            </section>
+
             {/* Siblings Quick Navigation (sorted oldest -> youngest) */}
             <section>
               <div className="flex items-center justify-between mb-2">
@@ -556,27 +648,37 @@ export function ProfileDrawer({
               </div>
               {children.length > 0 ? (
                 <div className="space-y-1.5">
-                  {children.map((child) => (
-                    <button
-                      key={child.id}
-                      type="button"
-                      onClick={() => onSelectPerson(child.id)}
-                      className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 text-left transition-colors"
-                    >
-                      <PersonAvatar person={child} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
-                          {getFullName(child)}
-                        </div>
-                        {formatLifespan(child) && (
-                          <div className="text-sm text-[var(--text-muted)]">
-                            {formatLifespan(child)}
+                  {children.map((child) => {
+                    const otherParentId =
+                      child.fatherId === person.id ? child.motherId : child.fatherId;
+                    const otherParent = otherParentId ? tree.people[otherParentId] : undefined;
+                    return (
+                      <button
+                        key={child.id}
+                        type="button"
+                        onClick={() => onSelectPerson(child.id)}
+                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 text-left transition-colors"
+                      >
+                        <PersonAvatar person={child} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
+                            {getFullName(child)}
                           </div>
-                        )}
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-faint)]" />
-                    </button>
-                  ))}
+                          <div className="text-sm text-[var(--text-muted)] truncate">
+                            {[
+                              formatLifespan(child),
+                              otherParent && spouses.length > 1
+                                ? `con ${getFullName(otherParent)}`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[var(--text-faint)]" />
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs text-[var(--text-faint)] italic">

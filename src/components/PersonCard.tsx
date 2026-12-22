@@ -24,8 +24,10 @@ export function PersonCard({
   onToggleExpand,
   onQuickAddParent,
 }: PersonCardProps) {
-  const { person, generation, isCollapsed, hasParents, hasProposedParent, isCommonAncestor } = node;
-  const isRoot = generation === 0;
+  const { person, generation, branch, isCollapsed, hasParents, hasProposedParent, isCommonAncestor } =
+    node;
+  const isRoot = branch === 'root' && generation === 0 && Boolean(node.isRootPerson);
+  const isUnlinked = branch === 'unlinked';
   const isProposed = person.status === 'proposed';
   const isCompactPortrait = layoutMode !== 'desktop';
   const fullName = getFullName(person);
@@ -94,7 +96,9 @@ export function PersonCard({
     ? 'bg-[var(--bg-card-selected)] border-2 border-[var(--border-selected)] heritage-card-root'
     : isRoot
       ? 'bg-[var(--bg-card-root)] border border-[var(--border-root)] heritage-card-root hover:border-[var(--text-accent)]'
-      : 'bg-[var(--bg-card)] border border-[var(--border-default)] heritage-card hover:border-[var(--border-hover)]';
+      : isUnlinked
+        ? 'bg-[var(--bg-card)]/90 border border-dashed border-[var(--border-default)] heritage-card hover:border-[var(--text-accent)]'
+        : 'bg-[var(--bg-card)] border border-[var(--border-default)] heritage-card hover:border-[var(--border-hover)]';
 
   return (
     <div

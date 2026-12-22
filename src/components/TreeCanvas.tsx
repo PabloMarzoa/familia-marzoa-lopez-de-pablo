@@ -25,6 +25,7 @@ import {
   getZoomTier,
   type LayoutEdge,
   type LayoutNode,
+  type SpouseEdge,
   type ZoomTier,
 } from '../utils/treeLayout';
 import { PersonCard } from './PersonCard';
@@ -52,14 +53,14 @@ const TIER_LABELS: Record<ZoomTier, string> = {
 };
 
 function buildOrthogonalUpPath(edge: LayoutEdge): string {
-  const { fromX, fromY, toX, toY } = edge;
-  const midY = fromY + (toY - fromY) / 2;
+  const { fromX, fromY, toX, toY, bendY } = edge;
+  const midY = Number.isFinite(bendY) ? bendY : fromY + (toY - fromY) / 2;
 
   if (Math.abs(fromX - toX) < 1) {
     return `M ${fromX} ${fromY} L ${toX} ${toY}`;
   }
 
-  const r = Math.min(12, Math.abs(toX - fromX) / 2, Math.abs(fromY - midY));
+  const r = Math.min(12, Math.abs(toX - fromX) / 2, Math.abs(fromY - midY), Math.abs(midY - toY));
   const dirX = toX > fromX ? 1 : -1;
 
   return [
@@ -69,6 +70,21 @@ function buildOrthogonalUpPath(edge: LayoutEdge): string {
     `L ${toX - dirX * r} ${midY}`,
     `Q ${toX} ${midY} ${toX} ${midY - r}`,
     `L ${toX} ${toY}`,
+  ].join(' ');
+}
+
+function buildSpouseEdgePath(se: SpouseEdge): string {
+  if (se.style === 'direct') {
+    return `M ${se.leftX} ${se.y} L ${se.rightX} ${se.y}`;
+  }
+  const r = Math.min(10, Math.abs(se.rightX - se.leftX) / 4, Math.abs(se.y - se.cardBottomY));
+  return [
+    `M ${se.leftX} ${se.cardBottomY}`,
+    `L ${se.leftX} ${se.y - r}`,
+    `Q ${se.leftX} ${se.y} ${se.leftX + r} ${se.y}`,
+    `L ${se.rightX - r} ${se.y}`,
+    `Q ${se.rightX} ${se.y} ${se.rightX} ${se.y - r}`,
+    `L ${se.rightX} ${se.cardBottomY}`,
   ].join(' ');
 }
 
@@ -536,12 +552,30 @@ export function TreeCanvas({
             </div>
           ))}
 
-        {/* Bottom-to-Top SVG Connectors */}
+        {/* Bottom-to-Top SVG Connectors & Spouse Union Bars */}
         <svg
           width={layout.width}
           height={layout.height}
           className="absolute inset-0 pointer-events-none overflow-visible"
         >
+          {/* Subtle vertical dashed divider before the Unlinked People zone */}
+          {layout.unlinkedZone && (
+            <line
+              x1={layout.unlinkedZone.dividerX}
+              y1={layout.unlinkedZone.y}
+              x2={layout.unlinkedZone.dividerX}
+              y2={Math.max(
+                layout.height - metrics.canvasPadding,
+                layout.unlinkedZone.y + layout.unlinkedZone.height
+              )}
+              stroke="var(--border-default)"
+              strokeWidth={1.5}
+              strokeDasharray="6 6"
+              opacity={0.55}
+            />
+          )}
+
+          {/* Parent-Child Orthogonal Connectors */}
           {layout.edges.map((edge) => {
             const isHighlightedEdge =
               highlightMode === 'all' ||
@@ -562,7 +596,58 @@ export function TreeCanvas({
               />
             );
           })}
+
+          {/* Spouse / Marriage Union Connectors */}
+          {layout.spouseEdges.map((se) => {
+            const isHighlightedEdge =
+              highlightMode === 'all' ||
+              (highlightMode === 'paternal' && (se.branch === 'paternal' || se.branch === 'root')) ||
+              (highlightMode === 'maternal' && (se.branch === 'maternal' || se.branch === 'root')) ||
+              (highlightMode === 'proposed' && se.proposed);
+
+            return (
+              <g key={se.id} opacity={isHighlightedEdge ? 0.95 : 0.22}>
+                <path
+                  d={buildSpouseEdgePath(se)}
+                  fill="none"
+                  stroke={se.proposed ? 'var(--edge-proposed)' : 'var(--text-accent-soft)'}
+                  strokeWidth={2.2}
+                  strokeDasharray={se.proposed ? '5 4' : undefined}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={se.unionX}
+                  cy={se.unionY}
+                  r={4.2}
+                  fill="var(--bg-canvas)"
+                  stroke={se.proposed ? 'var(--edge-proposed)' : 'var(--text-accent)'}
+                  strokeWidth={2}
+                />
+              </g>
+            );
+          })}
         </svg>
+
+        {/* Right-Side Unlinked People Section Header */}
+        {layout.unlinkedZone && tier !== 'macro' && (
+          <div
+            style={{
+              left: layout.unlinkedZone.x,
+              top: layout.unlinkedZone.y,
+              width: layout.unlinkedZone.width,
+            }}
+            className="absolute pointer-events-none select-none flex items-center justify-between border-b border-dashed border-[var(--border-default)] pb-2"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] font-semibold tracking-[0.16em] text-[var(--text-accent)] uppercase">
+                Sin vínculos
+              </span>
+              <span className="rounded-full bg-[var(--bg-badge)] border border-[var(--border-default)] px-2 py-0.5 text-[12px] font-semibold text-[var(--text-muted)]">
+                {layout.unlinkedZone.count}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Person Cards */}
         {layout.nodes.map((node) => (

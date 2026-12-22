@@ -338,6 +338,150 @@ app.post('/api/people', (req, res) => {
   return res.status(201).json({ person, tree: treeData });
 });
 
+// Helper: check if candidateAncestorId is already an ancestor of personId (prevents cycles)
+function isAncestorOf(candidateAncestorId, personId) {
+  const visited = new Set();
+  const stack = [personId];
+  while (stack.length > 0) {
+    const currId = stack.pop();
+    if (!currId || visited.has(currId)) continue;
+    visited.add(currId);
+    const curr = treeData.people[currId];
+    if (!curr) continue;
+    if (curr.fatherId === candidateAncestorId || curr.motherId === candidateAncestorId) {
+      return true;
+    }
+    if (curr.fatherId) stack.push(curr.fatherId);
+    if (curr.motherId) stack.push(curr.motherId);
+  }
+  return false;
+}
+
+// Link an existing person to another person with a specific role
+app.post('/api/people/link', (req, res) => {
+  const body = req.body || {};
+  const existingPersonId = sanitizeOptionalId(body.existingPersonId);
+  const linkToPersonId = sanitizeOptionalId(body.linkToPersonId);
+  const linkRole = typeof body.linkRole === 'string' ? body.linkRole : '';
+  const otherParentId = sanitizeOptionalId(body.otherParentId);
+
+  if (!existingPersonId || !treeData.people[existingPersonId]) {
+    return res.status(400).json({ error: 'Persona seleccionada no válida.' });
+  }
+  if (!linkToPersonId || !treeData.people[linkToPersonId]) {
+    return res.status(400).json({ error: 'Persona destino no válida.' });
+  }
+  if (existingPersonId === linkToPersonId) {
+    return res.status(400).json({ error: 'No se puede vincular una persona consigo misma.' });
+  }
+
+  const allowedRoles = new Set(['father', 'mother', 'child', 'sibling', 'spouse']);
+  if (!allowedRoles.has(linkRole)) {
+    return res.status(400).json({ error: 'Tipo de vínculo no válido.' });
+  }
+
+  const existing = treeData.people[existingPersonId];
+  const target = treeData.people[linkToPersonId];
+  const now = new Date().toISOString();
+
+  if (!Array.isArray(existing.spouseIds)) existing.spouseIds = [];
+  if (!Array.isArray(target.spouseIds)) target.spouseIds = [];
+
+  if (linkRole === 'child') {
+    // existing becomes child of target
+    if (isAncestorOf(existing.id, target.id)) {
+      return res.status(400).json({
+        error: 'No se puede asignar como hijo/a a alguien que ya es antepasado de esta persona.',
+      });
+    }
+    const otherParent =
+      otherParentId &&
+      otherParentId !== target.id &&
+      otherParentId !== existing.id &&
+      treeData.people[otherParentId]
+        ? treeData.people[otherParentId]
+        : null;
+
+    if (otherParent && isAncestorOf(existing.id, otherParent.id)) {
+      return res.status(400).json({
+        error: 'No se puede asignar como hijo/a a un antepasado del otro progenitor.',
+      });
+    }
+
+    if (target.gender === 'female') {
+      existing.motherId = target.id;
+      if (otherParent) existing.fatherId = otherParent.id;
+    } else {
+      existing.fatherId = target.id;
+      if (otherParent) existing.motherId = otherParent.id;
+    }
+
+    if (otherParent) {
+      if (!Array.isArray(otherParent.spouseIds)) otherParent.spouseIds = [];
+      if (!target.spouseIds.includes(otherParent.id)) target.spouseIds.push(otherParent.id);
+      if (!otherParent.spouseIds.includes(target.id)) otherParent.spouseIds.push(target.id);
+      target.updatedAt = now;
+      otherParent.updatedAt = now;
+    }
+    existing.updatedAt = now;
+  } else if (linkRole === 'father') {
+    if (isAncestorOf(target.id, existing.id)) {
+      return res.status(400).json({
+        error: 'No se puede asignar como padre a un descendiente de esta persona.',
+      });
+    }
+    target.fatherId = existing.id;
+    target.updatedAt = now;
+    if (target.motherId && treeData.people[target.motherId] && target.motherId !== existing.id) {
+      const mother = treeData.people[target.motherId];
+      if (!Array.isArray(mother.spouseIds)) mother.spouseIds = [];
+      if (!mother.spouseIds.includes(existing.id)) mother.spouseIds.push(existing.id);
+      if (!existing.spouseIds.includes(mother.id)) existing.spouseIds.push(mother.id);
+      mother.updatedAt = now;
+      existing.updatedAt = now;
+    }
+  } else if (linkRole === 'mother') {
+    if (isAncestorOf(target.id, existing.id)) {
+      return res.status(400).json({
+        error: 'No se puede asignar como madre a un descendiente de esta persona.',
+      });
+    }
+    target.motherId = existing.id;
+    target.updatedAt = now;
+    if (target.fatherId && treeData.people[target.fatherId] && target.fatherId !== existing.id) {
+      const father = treeData.people[target.fatherId];
+      if (!Array.isArray(father.spouseIds)) father.spouseIds = [];
+      if (!father.spouseIds.includes(existing.id)) father.spouseIds.push(existing.id);
+      if (!existing.spouseIds.includes(father.id)) existing.spouseIds.push(father.id);
+      father.updatedAt = now;
+      existing.updatedAt = now;
+    }
+  } else if (linkRole === 'spouse') {
+    if (!target.spouseIds.includes(existing.id)) target.spouseIds.push(existing.id);
+    if (!existing.spouseIds.includes(target.id)) existing.spouseIds.push(target.id);
+    target.updatedAt = now;
+    existing.updatedAt = now;
+  } else if (linkRole === 'sibling') {
+    if (!Array.isArray(target.siblingIds)) target.siblingIds = [];
+    if (!Array.isArray(existing.siblingIds)) existing.siblingIds = [];
+    const groupIds = new Set([target.id, ...target.siblingIds]);
+    for (const memberId of groupIds) {
+      const member = treeData.people[memberId];
+      if (!member || member.id === existing.id) continue;
+      if (!Array.isArray(member.siblingIds)) member.siblingIds = [];
+      if (!member.siblingIds.includes(existing.id)) member.siblingIds.push(existing.id);
+      if (!existing.siblingIds.includes(member.id)) existing.siblingIds.push(member.id);
+      member.updatedAt = now;
+    }
+    if (!existing.fatherId && target.fatherId) existing.fatherId = target.fatherId;
+    if (!existing.motherId && target.motherId) existing.motherId = target.motherId;
+    existing.updatedAt = now;
+  }
+
+  saveTreeData(treeData);
+  return res.json({ person: existing, tree: treeData });
+});
+
 // Update an existing person
 app.patch('/api/people/:id', (req, res) => {
   const personId = sanitizeOptionalId(req.params.id);
@@ -376,9 +520,36 @@ app.patch('/api/people/:id', (req, res) => {
   }
 
   if (Array.isArray(body.spouseIds)) {
-    person.spouseIds = body.spouseIds
-      .map((sid) => sanitizeOptionalId(sid))
-      .filter((sid) => sid && sid !== personId && Boolean(treeData.people[sid]));
+    const nextSpouseIds = Array.from(
+      new Set(
+        body.spouseIds
+          .map((sid) => sanitizeOptionalId(sid))
+          .filter((sid) => sid && sid !== personId && Boolean(treeData.people[sid]))
+      )
+    );
+    const prevSpouseIds = Array.isArray(person.spouseIds) ? person.spouseIds : [];
+
+    // Keep spouseIds bidirectional across both people
+    for (const removedId of prevSpouseIds) {
+      if (!nextSpouseIds.includes(removedId) && treeData.people[removedId]) {
+        const other = treeData.people[removedId];
+        if (Array.isArray(other.spouseIds)) {
+          other.spouseIds = other.spouseIds.filter((sid) => sid !== personId);
+          other.updatedAt = new Date().toISOString();
+        }
+      }
+    }
+    for (const addedId of nextSpouseIds) {
+      const other = treeData.people[addedId];
+      if (other) {
+        if (!Array.isArray(other.spouseIds)) other.spouseIds = [];
+        if (!other.spouseIds.includes(personId)) {
+          other.spouseIds.push(personId);
+          other.updatedAt = new Date().toISOString();
+        }
+      }
+    }
+    person.spouseIds = nextSpouseIds;
   }
 
   if (body.photoDocumentId !== undefined) {
