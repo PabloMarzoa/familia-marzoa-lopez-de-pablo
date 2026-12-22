@@ -1,0 +1,24 @@
+name: marzoa-lopez-de-pablo
+
+services:
+  marzoa-lopez-de-pablo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pmarzoa/marzoa-lopez-de-pablo:latest
+    container_name: marzoa-lopez-de-pablo
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    environment:
+      - PORT=9100
+      - DATA_DIR=/app/data
+    volumes:
+      # Volumen persistente gestionado por Docker (conserva datos y archivos al actualizar la imagen).
+      # Si prefieres una carpeta visible en tu MiniPC (ej. CasaOS), sustitúyelo por:
+      - /DATA/AppData/marzoa-lopez-de-pablo:/app/data
+      # - marzoa_lopez_de_pablo_data:/app/data
+
+volumes:
+  marzoa_lopez_de_pablo_data:
+    name: marzoa_lopez_de_pablo_data

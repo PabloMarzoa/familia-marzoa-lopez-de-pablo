@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#172a47" stroke="#e0c696" stroke-width="3" />
+  <rect x="7" y="7" width="50" height="50" rx="10" fill="none" stroke="#e0c696" stroke-opacity="0.32" stroke-width="1.25" />
+  <text
+    x="32"
+    y="41"
+    text-anchor="middle"
+    font-family="Palatino, Georgia, 'Times New Roman', serif"
+    font-size="27"
+    font-weight="600"
+    letter-spacing="-0.5"
+    fill="#e0c696"
+  >ML</text>
+</svg>

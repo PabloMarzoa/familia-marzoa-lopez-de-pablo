@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Canvas & Surfaces (Deep Blue) */
+    --bg-canvas: #0b1320;
+    --bg-dot: rgba(148, 179, 214, 0.16);
+    --bg-vignette: radial-gradient(circle at 50% 85%, rgba(224, 198, 150, 0.06) 0%, rgba(11, 19, 32, 0) 58%);
+    --bg-header: rgba(13, 22, 38, 0.96);
+    --bg-surface: #0f1b2e;
+    --bg-surface-alpha: rgba(15, 27, 46, 0.96);
+    --bg-surface-alt: #132238;
+    --bg-card: #122036;
+    --bg-card-root: #172a47;
+    --bg-card-selected: #1a3154;
+    --bg-input: #0a111d;
+    --bg-pill-hover: #1c3152;
+    --bg-tab-track: #0c1626;
+    --bg-tab-active: #1b2f4f;
+    --bg-badge: #15253f;
+
+    /* Borders */
+    --border-subtle: #1f3354;
+    --border-default: #2e4873;
+    --border-hover: #5c82ba;
+    --border-input: #274066;
+    --border-root: rgba(224, 198, 150, 0.8);
+    --border-selected: #7ab8f5;
+    --card-worn-shadow: 0 6px 18px rgba(3, 8, 18, 0.45);
+    --card-root-shadow: 0 8px 24px rgba(3, 8, 18, 0.55);
+
+    /* Text */
+    --text-primary: #f5f0e6;
+    --text-secondary: #c5d6ec;
+    --text-muted: #98b1d1;
+    --text-faint: #708cb3;
+    --text-accent: #e0c696;
+    --text-accent-soft: #c9ad7c;
+    --text-proposed: #eab66d;
+    --text-confirmed: #8ec5f8;
+    --text-doc-badge: #7ab8f5;
+
+    /* Primary CTA */
+    --btn-primary-bg: #e0c696;
+    --btn-primary-hover: #edd5a9;
+    --btn-primary-text: #0d1626;
+
+    /* Tree Connectors & Macro Blocks */
+    --edge-confirmed: #3e5d8c;
+    --edge-proposed: #d49b4b;
+    --macro-root-bg: #c9ad7c;
+    --macro-root-border: #e0c696;
+    --macro-confirmed-bg: rgba(48, 82, 130, 0.9);
+    --macro-confirmed-border: #6b96cc;
+    --macro-proposed-bg: rgba(183, 130, 58, 0.9);
+    --macro-proposed-border: #e0a859;
+
+    /* Scrollbar */
+    --scroll-thumb: rgba(130, 165, 210, 0.3);
+    --scroll-thumb-hover: rgba(224, 198, 150, 0.5);
+  }
+
+  /* Antique Papyrus / Parchment Light Theme */
+  [data-theme="light"] {
+    color-scheme: light;
+
+    /* Warm off-white / cream papyrus canvas */
+    --bg-canvas: #f3ead8;
+    --bg-dot: rgba(122, 95, 58, 0.16);
+    --bg-vignette: radial-gradient(circle at 50% 45%, rgba(255, 251, 240, 0.55) 0%, rgba(224, 206, 173, 0.55) 100%);
+    --bg-header: rgba(246, 238, 222, 0.96);
+    --bg-surface: #f7f0e1;
+    --bg-surface-alpha: rgba(247, 240, 225, 0.96);
+    --bg-surface-alt: #efe4ce;
+    --bg-card: #fbf6ea;
+    --bg-card-root: #f4e6c8;
+    --bg-card-selected: #f2f7f2;
+    --bg-input: #fdfaf2;
+    --bg-pill-hover: #e7d9be;
+    --bg-tab-track: #e8dcc4;
+    --bg-tab-active: #fbf6ea;
+    --bg-badge: #ede1c9;
+
+    /* Aged / weathered parchment borders */
+    --border-subtle: #d8c6a6;
+    --border-default: #bfa680;
+    --border-hover: #8f6e40;
+    --border-input: #cab592;
+    --border-root: #9b7338;
+    --border-selected: #2d6a52;
+    --card-worn-shadow:
+      inset 0 0 0 1px rgba(139, 105, 56, 0.18),
+      inset 0 0 18px rgba(177, 145, 96, 0.18),
+      0 4px 12px rgba(72, 52, 26, 0.1);
+    --card-root-shadow:
+      inset 0 0 0 1px rgba(139, 98, 40, 0.28),
+      inset 0 0 22px rgba(173, 134, 72, 0.22),
+      0 6px 18px rgba(72, 52, 26, 0.15);
+
+    /* Deep sepia ink typography */
+    --text-primary: #2b2117;
+    --text-secondary: #463728;
+    --text-muted: #685540;
+    --text-faint: #857057;
+    --text-accent: #8a6227;
+    --text-accent-soft: #9c7438;
+    --text-proposed: #a85e12;
+    --text-confirmed: #275e48;
+    --text-doc-badge: #27694f;
+
+    /* Burnished bronze CTA button with crisp cream text */
+    --btn-primary-bg: #7c5828;
+    --btn-primary-hover: #67471e;
+    --btn-primary-text: #fcf7ec;
+
+    /* Aged ink connectors & macro blocks */
+    --edge-confirmed: #8c785c;
+    --edge-proposed: #bd7422;
+    --macro-root-bg: #b89152;
+    --macro-root-border: #876329;
+    --macro-confirmed-bg: rgba(136, 118, 90, 0.85);
+    --macro-confirmed-border: #6e5c42;
+    --macro-proposed-bg: rgba(196, 128, 46, 0.85);
+    --macro-proposed-border: #995d17;
+
+    /* Scrollbar */
+    --scroll-thumb: rgba(138, 110, 72, 0.3);
+    --scroll-thumb-hover: rgba(124, 88, 40, 0.55);
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+}
+
+.font-heritage {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+}
+
+.canvas-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Subtle worn parchment paper texture overlay in light mode */
+[data-theme="light"] .canvas-dot-grid {
+  background-image:
+    radial-gradient(var(--bg-dot) 1px, transparent 1px),
+    repeating-linear-gradient(
+      0deg,
+      rgba(138, 108, 66, 0.025) 0px,
+      rgba(138, 108, 66, 0.025) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(138, 108, 66, 0.02) 0px,
+      rgba(138, 108, 66, 0.02) 1px,
+      transparent 1px,
+      transparent 7px
+    );
+  background-size: 24px 24px, 100% 100%, 100% 100%;
+}
+
+/* Aged/worn border treatment for cards and panels in papyrus mode */
+.heritage-card {
+  box-shadow: var(--card-worn-shadow);
+}
+
+.heritage-card-root {
+  box-shadow: var(--card-root-shadow);
+}
+
+[data-theme="light"] .heritage-panel {
+  box-shadow:
+    inset 0 0 0 1px rgba(138, 104, 58, 0.16),
+    inset 0 0 28px rgba(176, 146, 98, 0.14),
+    0 20px 50px rgba(68, 48, 22, 0.18);
+}
+
+/* Custom scrollbars for the profile drawer */
+.drawer-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.drawer-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.drawer-scroll::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+}
+
+.drawer-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
