@@ -103,6 +103,7 @@ export function ProfileDrawer({
   const [fatherId, setFatherId] = useState(person.fatherId || '');
   const [motherId, setMotherId] = useState(person.motherId || '');
   const [isPrimaryChild, setIsPrimaryChild] = useState(Boolean(person.isPrimaryChild));
+  const [isPrimaryCouple, setIsPrimaryCouple] = useState(Boolean(person.isPrimaryCouple));
   const [cardColor, setCardColor] = useState<CardColor | ''>(person.cardColor || '');
 
   // Note creation form
@@ -137,6 +138,7 @@ export function ProfileDrawer({
     setFatherId(person.fatherId || '');
     setMotherId(person.motherId || '');
     setIsPrimaryChild(Boolean(person.isPrimaryChild));
+    setIsPrimaryCouple(Boolean(person.isPrimaryCouple));
     setCardColor(person.cardColor || '');
     setConfirmDeletePerson(false);
     setFeedback(null);
@@ -172,6 +174,7 @@ export function ProfileDrawer({
         fatherId: fatherId || null,
         motherId: motherId || null,
         isPrimaryChild,
+        isPrimaryCouple,
         cardColor: cardColor || null,
       });
       onTreeUpdated(result.tree);
@@ -1070,6 +1073,22 @@ export function ProfileDrawer({
                   Hijo principal{' '}
                   <span className="text-[15px] text-[var(--text-muted)]">
                     (centrado debajo de sus padres, hermanos a los lados)
+                  </span>
+                </span>
+              </label>
+
+              {/* Primary couple toggle (pins both spouses to the closest inner edges of their sibling rows) */}
+              <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPrimaryCouple}
+                  onChange={(e) => setIsPrimaryCouple(e.target.checked)}
+                  className="h-4.5 w-4.5 rounded accent-[#e0c696]"
+                />
+                <span className="text-[15px] text-[var(--text-primary)] leading-snug">
+                  Matrimonio principal{' '}
+                  <span className="text-[15px] text-[var(--text-muted)]">
+                    (coloca a ambos cónyuges en los extremos más cercanos de sus hermanos)
                   </span>
                 </span>
               </label>

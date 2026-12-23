@@ -281,6 +281,7 @@ app.post('/api/import', (req, res) => {
         ? raw.siblingIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
         : [],
       isPrimaryChild: Boolean(raw.isPrimaryChild),
+      isPrimaryCouple: Boolean(raw.isPrimaryCouple),
       cardColor: ALLOWED_CARD_COLORS.has(raw.cardColor) ? raw.cardColor : null,
       photoDocumentId:
         photoDocId && documents.some((d) => d.id === photoDocId) ? photoDocId : null,
@@ -403,6 +404,7 @@ app.post('/api/people', (req, res) => {
     spouseIds: [],
     siblingIds: [],
     isPrimaryChild: Boolean(body.isPrimaryChild),
+    isPrimaryCouple: Boolean(body.isPrimaryCouple),
     cardColor: ALLOWED_CARD_COLORS.has(body.cardColor) ? body.cardColor : null,
     photoDocumentId: null,
     notes: [],
@@ -747,6 +749,10 @@ app.patch('/api/people/:id', (req, res) => {
         }
       }
     }
+  }
+
+  if (body.isPrimaryCouple !== undefined) {
+    person.isPrimaryCouple = Boolean(body.isPrimaryCouple);
   }
 
   person.updatedAt = new Date().toISOString();

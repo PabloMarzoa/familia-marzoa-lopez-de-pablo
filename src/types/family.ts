@@ -51,6 +51,7 @@ export interface Person {
   spouseIds: string[];
   siblingIds?: string[];
   isPrimaryChild?: boolean;
+  isPrimaryCouple?: boolean;
   cardColor?: CardColor | null;
   photoDocumentId?: string | null;
   notes: PersonNote[];

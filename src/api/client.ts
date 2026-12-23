@@ -108,6 +108,7 @@ export async function updatePerson(
       | 'motherId'
       | 'spouseIds'
       | 'isPrimaryChild'
+      | 'isPrimaryCouple'
       | 'cardColor'
       | 'photoDocumentId'
     >
