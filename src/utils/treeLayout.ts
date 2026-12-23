@@ -53,17 +53,17 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
   }
   return {
     mode,
-    cardWidth: 280,
-    cardHeight: 144,
-    hGap: 28,
-    vGap: 78,
-    labelGutter: 248,
+    cardWidth: 236,
+    cardHeight: 196,
+    hGap: 26,
+    vGap: 76,
+    labelGutter: 238,
     canvasPadding: 90,
   };
 }
 
-export const CARD_WIDTH = 280;
-export const CARD_HEIGHT = 128;
+export const CARD_WIDTH = 236;
+export const CARD_HEIGHT = 196;
 export const H_GAP = 28;
 export const V_GAP = 78;
 export const LABEL_GUTTER = 248;
@@ -382,6 +382,36 @@ export function getPrimarySurname(person: Person): string {
   return splitSurnames(person)[0];
 }
 
+export function getInitials(person: Person): string {
+  const firstTokens = (person.firstName || '').trim().split(/\s+/).filter(Boolean);
+  const [firstSurname, secondSurname] = splitSurnames(person);
+
+  const firstLetter = (text: string) => {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    // Prefer first non-particle word for surnames like "de Noboa" -> "N"
+    const significant =
+      words.find((w) => !SURNAME_PARTICLES.has(w.toLowerCase())) || words[0] || '';
+    const clean = significant.replace(/^[^a-zA-ZÀ-ÿ0-9]+/, '');
+    return clean ? clean[0].toUpperCase() : '';
+  };
+
+  const parts: string[] = [];
+  if (firstTokens.length > 0) {
+    parts.push(firstLetter(firstTokens[0]));
+  }
+  if (person.lastName?.trim()) {
+    const s1 = firstLetter(firstSurname);
+    if (s1) parts.push(s1);
+    const s2 = firstLetter(secondSurname);
+    if (s2 && parts.length < 3) parts.push(s2);
+  } else if (firstTokens.length > 1) {
+    const f2 = firstLetter(firstTokens[1]);
+    if (f2) parts.push(f2);
+  }
+
+  return parts.join('') || '?';
+}
+
 function couplePairKey(idA: string, idB: string): string {
   return idA < idB ? `${idA}::${idB}` : `${idB}::${idA}`;
 }
@@ -390,6 +420,7 @@ interface PositionedRowEntry {
   person: Person;
   isPrimary: boolean;
   isSpouse: boolean;
+  spouseOfId?: string;
   coupleKey: string; // used to insert extra visual spacing between different parent-couple groups
 }
 
@@ -401,15 +432,54 @@ interface InternalTreeNode {
   branch: Exclude<TreeBranch, 'unlinked'>;
   parents: InternalTreeNode[]; // ordered left-to-right: [...fatherExtraSpouses, father, mother, ...motherExtraSpouses]
   parentCouples: Array<[string, string]>; // pairs of parent personIds who are spouses
-  rowEntries: PositionedRowEntry[]; // cards rendered at this node's generation (siblings + root spouses if gen 0)
+  rowEntries: PositionedRowEntry[]; // cards rendered at this node's generation (siblings + their spouses)
   hasParents: boolean;
   hasProposedParent: boolean;
   isCollapsed: boolean;
   isSpouseNode: boolean;
+  steppedPrimary: boolean; // true when this primary person sits on the dedicated couple sub-tier below siblings
+  steppedX: number; // X coordinate on the stepped sub-tier when steppedPrimary is true
   subtreeWidth: number;
   groupWidth: number;
   groupLeftX: number;
   xCenter: number;
+}
+
+function expandEntriesWithSpouses(
+  entries: PositionedRowEntry[],
+  data: FamilyTreeData,
+  excludedIds: Set<string>,
+  skipPersonIds: Set<string> = new Set()
+): PositionedRowEntry[] {
+  const result: PositionedRowEntry[] = [];
+  const usedIds = new Set<string>([...excludedIds, ...entries.map((e) => e.person.id)]);
+
+  for (const entry of entries) {
+    result.push(entry);
+    if (entry.isSpouse || skipPersonIds.has(entry.person.id)) continue;
+
+    const spouses = getSpouses(data, entry.person);
+    for (const sp of spouses) {
+      if (usedIds.has(sp.id)) continue;
+      usedIds.add(sp.id);
+      result.push({
+        person: sp,
+        isPrimary: false,
+        isSpouse: true,
+        spouseOfId: entry.person.id,
+        coupleKey: entry.coupleKey,
+      });
+    }
+  }
+  return result;
+}
+
+function isAdjacentCouplePair(a: PositionedRowEntry, b: PositionedRowEntry): boolean {
+  if (a.coupleKey === 'root-cluster' && b.coupleKey === 'root-cluster') return true;
+  if (b.spouseOfId && b.spouseOfId === a.person.id) return true;
+  if (a.spouseOfId && a.spouseOfId === b.person.id) return true;
+  if (a.spouseOfId && b.spouseOfId && a.spouseOfId === b.spouseOfId) return true;
+  return false;
 }
 
 function computeRowWidth(
@@ -422,8 +492,7 @@ function computeRowWidth(
   if (entries.length === 0) return 0;
   let w = entries.length * cardWidth;
   for (let i = 1; i < entries.length; i++) {
-    const isCouplePair =
-      entries[i].coupleKey === 'root-cluster' && entries[i - 1].coupleKey === 'root-cluster';
+    const isCouplePair = isAdjacentCouplePair(entries[i - 1], entries[i]);
     const differentGroup =
       entries[i].coupleKey !== entries[i - 1].coupleKey &&
       !entries[i].isSpouse &&
@@ -445,8 +514,7 @@ function computeRowPositions(
   let cursor = startX;
   for (let i = 0; i < entries.length; i++) {
     if (i > 0) {
-      const isCouplePair =
-        entries[i].coupleKey === 'root-cluster' && entries[i - 1].coupleKey === 'root-cluster';
+      const isCouplePair = isAdjacentCouplePair(entries[i - 1], entries[i]);
       const differentGroup =
         entries[i].coupleKey !== entries[i - 1].coupleKey &&
         !entries[i].isSpouse &&
@@ -513,15 +581,23 @@ function collectAllConnectedPersonIds(data: FamilyTreeData, maxDepth: number): S
     ...rootSibs.map((s) => s.id),
     ...rootSpouses.map((s) => s.id),
   ]);
+  for (const sib of rootSibs) {
+    for (const sp of getSpouses(data, sib)) {
+      connected.add(sp.id);
+    }
+  }
   for (const id of gen0Ids) connected.add(id);
 
-  // Gen -1 children of Gen 0
+  // Gen -1 children of Gen 0 (and their spouses)
   for (const p of Object.values(data.people)) {
     if (
       !gen0Ids.has(p.id) &&
       ((p.fatherId && gen0Ids.has(p.fatherId)) || (p.motherId && gen0Ids.has(p.motherId)))
     ) {
       connected.add(p.id);
+      for (const sp of getSpouses(data, p)) {
+        connected.add(sp.id);
+      }
     }
   }
 
@@ -535,6 +611,9 @@ function collectAllConnectedPersonIds(data: FamilyTreeData, maxDepth: number): S
     if (includeSiblings) {
       for (const sib of getSiblings(data, person)) {
         connected.add(sib.id);
+        for (const sp of getSpouses(data, sib)) {
+          connected.add(sp.id);
+        }
       }
     }
     if (generation >= maxDepth) return;
@@ -750,24 +829,33 @@ export function buildBottomUpLayout(
       }
 
       if (rootSpouses.length === 0) {
-        // Preserve birth-date order among root and siblings when root has no spouses
-        rowEntries = orderSiblingsByParentSlots([person, ...rootSibs], parentIdsInOrder).map(
+        // Preserve birth-date order among root and siblings when root has no spouses,
+        // and include spouses of siblings right beside each sibling!
+        const baseGen0 = orderSiblingsByParentSlots([person, ...rootSibs], parentIdsInOrder).map(
           (entry) => ({
             ...entry,
             isPrimary: entry.person.id === person.id,
           })
         );
+        rowEntries = expandEntriesWithSpouses(baseGen0, data, new Set(), new Set([person.id]));
       } else {
-        // Keep root + spouses together as a clean adjacent cluster, with siblings on the left
-        rowEntries = [...siblingEntries, ...clusterEntries];
+        // Keep root + spouses together as a clean adjacent cluster, with siblings (+ their spouses) on the left
+        const expandedSibs = expandEntriesWithSpouses(
+          siblingEntries,
+          data,
+          new Set(clusterEntries.map((e) => e.person.id))
+        );
+        rowEntries = [...expandedSibs, ...clusterEntries];
       }
     } else if (options.includeSiblings) {
       const extraSiblings = getSiblings(data, person);
       const allSibs = [person, ...extraSiblings];
-      rowEntries = orderSiblingsByParentSlots(allSibs, parentIdsInOrder).map((entry) => ({
+      const baseSibs = orderSiblingsByParentSlots(allSibs, parentIdsInOrder).map((entry) => ({
         ...entry,
         isPrimary: entry.person.id === person.id,
       }));
+      // Include spouses of non-primary siblings right beside them (without expanding their families)
+      rowEntries = expandEntriesWithSpouses(baseSibs, data, new Set(), new Set([person.id]));
     } else {
       rowEntries = [
         {
@@ -777,6 +865,47 @@ export function buildBottomUpLayout(
           coupleKey: `${person.fatherId || ''}|${person.motherId || ''}`,
         },
       ];
+    }
+
+    // Check if this node's parent couple (father + mother) should drop onto a dedicated
+    // stepped sub-tier together so siblings never push a married couple far apart!
+    const primaryParentNodes = parents.filter((p) => !p.isSpouseNode);
+    let steppedCoupleWidth = 0;
+    if (primaryParentNodes.length === 2) {
+      const [fNode, mNode] = primaryParentNodes;
+      const fIdxInRow = fNode.rowEntries.findIndex((e) => e.isPrimary);
+      const mIdxInRow = mNode.rowEntries.findIndex((e) => e.isPrimary);
+      const fHasSibs = fNode.rowEntries.length > 1;
+      const mHasSibs = mNode.rowEntries.length > 1;
+      const separatedBySiblings =
+        (fHasSibs && fIdxInRow < fNode.rowEntries.length - 1) ||
+        (mHasSibs && mIdxInRow > 0);
+      const primaryWithSibs =
+        (fHasSibs && Boolean(fNode.person.isPrimaryChild)) ||
+        (mHasSibs && Boolean(mNode.person.isPrimaryChild));
+
+      if (separatedBySiblings || primaryWithSibs) {
+        for (const p of parents) {
+          p.steppedPrimary = true;
+          p.rowEntries = p.rowEntries.filter((e) => !e.isPrimary);
+          p.groupWidth = computeRowWidth(p.rowEntries, cardWidth, hGap, groupGap, coupleGap);
+          // Recompute subtreeWidth cleanly with updated sibling-only upper row
+          const upperW =
+            p.parents.length > 0
+              ? p.parents.filter((gp) => gp.parents.length > 0).length <= 1
+                ? Math.max(
+                    p.parents.reduce((s, gp) => s + gp.groupWidth, 0) +
+                      Math.max(0, p.parents.length - 1) * coupleGap,
+                    p.parents.find((gp) => gp.parents.length > 0)?.subtreeWidth || 0
+                  )
+                : p.parents.reduce((s, gp) => s + gp.subtreeWidth, 0) +
+                  Math.max(0, p.parents.length - 1) * hGap
+              : 0;
+          p.subtreeWidth = Math.max(p.groupWidth, upperW, p.isSpouseNode ? 0 : cardWidth);
+        }
+        steppedCoupleWidth =
+          parents.length * cardWidth + Math.max(0, parents.length - 1) * coupleGap;
+      }
     }
 
     for (const entry of rowEntries) {
@@ -800,28 +929,28 @@ export function buildBottomUpLayout(
     }
 
     const parentsWithUpper = parents.filter((p) => p.parents.length > 0);
+    const nonEmptyParentRows = parents.filter((p) => p.groupWidth > 0);
     const parentsCoupleRowWidth =
-      parents.length > 0
-        ? parents.reduce((sum, p) => sum + p.groupWidth, 0) +
-          Math.max(0, parents.length - 1) * coupleGap
+      nonEmptyParentRows.length > 0
+        ? nonEmptyParentRows.reduce((sum, p) => sum + p.groupWidth, 0) +
+          Math.max(0, nonEmptyParentRows.length - 1) * coupleGap
         : 0;
 
     let parentsWidth = 0;
     if (parents.length > 0) {
       if (parentsWithUpper.length <= 1) {
-        // At most one parent has ancestors above: stack vertically instead of creating a diagonal staircase!
         const upperW = parentsWithUpper.length === 1 ? parentsWithUpper[0].subtreeWidth : 0;
-        let alignedCoupleRowW = parentsCoupleRowWidth;
-        if (parentsWithUpper.length === 1) {
+        let alignedCoupleRowW = Math.max(parentsCoupleRowWidth, steppedCoupleWidth);
+        if (parentsWithUpper.length === 1 && !parentsWithUpper[0].steppedPrimary) {
           const activeParent = parentsWithUpper[0];
-          const primaryChildIdx = activeParent.rowEntries.findIndex(
+          const primaryChildIdxInUpper = activeParent.rowEntries.findIndex(
             (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
           );
-          if (primaryChildIdx >= 0) {
+          if (primaryChildIdxInUpper >= 0) {
             let offsetBeforeActive = 0;
             for (const p of parents) {
               if (p === activeParent) break;
-              offsetBeforeActive += p.groupWidth + coupleGap;
+              if (p.groupWidth > 0) offsetBeforeActive += p.groupWidth + coupleGap;
             }
             const relXs = computeRowPositions(
               activeParent.rowEntries,
@@ -831,26 +960,32 @@ export function buildBottomUpLayout(
               groupGap,
               coupleGap
             );
-            const anchorCenter = offsetBeforeActive + relXs[primaryChildIdx] + cardWidth / 2;
+            const anchorCenter =
+              offsetBeforeActive + relXs[primaryChildIdxInUpper] + cardWidth / 2;
             alignedCoupleRowW = Math.max(
-              parentsCoupleRowWidth,
+              alignedCoupleRowW,
               2 * Math.max(anchorCenter, parentsCoupleRowWidth - anchorCenter)
             );
           }
         }
         parentsWidth = Math.max(alignedCoupleRowW, upperW);
       } else {
-        // Both parents have ancestors above: reserve separate non-overlapping upper slots
-        parentsWidth =
-          parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-          Math.max(0, parents.length - 1) * hGap;
+        const activeParentSubtrees = parents.filter((p) => p.subtreeWidth > 0);
+        const combinedSubtrees =
+          activeParentSubtrees.reduce((sum, p) => sum + p.subtreeWidth, 0) +
+          Math.max(0, activeParentSubtrees.length - 1) * hGap;
+        parentsWidth = Math.max(combinedSubtrees, steppedCoupleWidth);
       }
     }
 
     let childrenWidth = 0;
     if (generation === 0 && rootChildrenRaw.length > 0) {
       const gen0Order = rowEntries.map((e) => e.person.id);
-      const orderedChildren = orderSiblingsByParentSlots(rootChildrenRaw, gen0Order);
+      const orderedChildren = expandEntriesWithSpouses(
+        orderSiblingsByParentSlots(rootChildrenRaw, gen0Order),
+        data,
+        new Set(gen0Order)
+      );
       childrenWidth = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap, coupleGap);
     }
 
@@ -869,6 +1004,8 @@ export function buildBottomUpLayout(
       hasProposedParent,
       isCollapsed,
       isSpouseNode: Boolean(options.isSpouseNode),
+      steppedPrimary: false,
+      steppedX: 0,
       subtreeWidth,
       groupWidth,
       groupLeftX: 0,
@@ -881,6 +1018,10 @@ export function buildBottomUpLayout(
   });
 
   function updatePrimaryCenter(node: InternalTreeNode) {
+    if (node.steppedPrimary) {
+      node.xCenter = node.steppedX + cardWidth / 2;
+      return;
+    }
     const xs = computeRowPositions(
       node.rowEntries,
       node.groupLeftX,
@@ -901,15 +1042,35 @@ export function buildBottomUpLayout(
     leftMap: Map<number, number>,
     rightMap: Map<number, number>
   ) {
-    const l = node.groupLeftX;
-    const r = node.groupLeftX + node.groupWidth;
-    const prevL = leftMap.get(node.generation);
-    const prevR = rightMap.get(node.generation);
-    if (prevL === undefined || l < prevL) leftMap.set(node.generation, l);
-    if (prevR === undefined || r > prevR) rightMap.set(node.generation, r);
+    if (node.groupWidth > 0) {
+      const l = node.groupLeftX;
+      const r = node.groupLeftX + node.groupWidth;
+      const prevL = leftMap.get(node.generation);
+      const prevR = rightMap.get(node.generation);
+      if (prevL === undefined || l < prevL) leftMap.set(node.generation, l);
+      if (prevR === undefined || r > prevR) rightMap.set(node.generation, r);
+    }
     for (const p of node.parents) {
       collectSubtreeContours(p, leftMap, rightMap);
     }
+  }
+
+  function positionSteppedParents(parents: InternalTreeNode[], centerX: number): number {
+    const totalW = parents.length * cardWidth + Math.max(0, parents.length - 1) * coupleGap;
+    let cursor = centerX - totalW / 2;
+    for (const p of parents) {
+      p.steppedX = cursor;
+      p.xCenter = cursor + cardWidth / 2;
+      cursor += cardWidth + coupleGap;
+    }
+    const primaryParents = parents.filter((p) => !p.isSpouseNode);
+    if (primaryParents.length === 2) {
+      return (primaryParents[0].xCenter + primaryParents[1].xCenter) / 2;
+    }
+    if (primaryParents.length === 1) {
+      return primaryParents[0].xCenter;
+    }
+    return centerX;
   }
 
   function assignParentsOnly(node: InternalTreeNode, slotLeft: number, slotWidth: number): number {
@@ -919,12 +1080,15 @@ export function buildBottomUpLayout(
 
     const parentsWithUpper = node.parents.filter((p) => p.parents.length > 0);
 
+    const hasSteppedParents = node.parents.some((p) => p.steppedPrimary);
+
     // CASE 1: At most one parent has ancestors above -> keep the married couple tightly centered
     // vertically right below the upper ancestors (eliminates diagonal staircase!).
     if (parentsWithUpper.length <= 1) {
+      const nonEmptyParents = node.parents.filter((p) => p.groupWidth > 0);
       const coupleRowW =
-        node.parents.reduce((sum, p) => sum + p.groupWidth, 0) +
-        Math.max(0, node.parents.length - 1) * coupleGap;
+        nonEmptyParents.reduce((sum, p) => sum + p.groupWidth, 0) +
+        Math.max(0, nonEmptyParents.length - 1) * (hasSteppedParents ? hGap : coupleGap);
 
       let upperCenterX = slotLeft + slotWidth / 2;
       let anchorOffsetInCoupleRow = coupleRowW / 2;
@@ -935,39 +1099,35 @@ export function buildBottomUpLayout(
         const upperLeft = slotLeft + (slotWidth - upperW) / 2;
         upperCenterX = assignParentsOnly(activeParent, upperLeft, upperW);
 
-        // If a sibling inside activeParent's row is marked as primary child,
-        // align THAT child directly underneath upperCenterX (the midpoint of its parents)!
-        const primaryChildIdx = activeParent.rowEntries.findIndex(
-          (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
-        );
-        if (primaryChildIdx >= 0) {
-          let offsetBeforeActive = 0;
-          for (const p of node.parents) {
-            if (p === activeParent) break;
-            offsetBeforeActive += p.groupWidth + coupleGap;
-          }
-          const relXs = computeRowPositions(
-            activeParent.rowEntries,
-            0,
-            cardWidth,
-            hGap,
-            groupGap,
-            coupleGap
+        if (!hasSteppedParents) {
+          const primaryChildIdx = activeParent.rowEntries.findIndex(
+            (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
           );
-          anchorOffsetInCoupleRow = offsetBeforeActive + relXs[primaryChildIdx] + cardWidth / 2;
+          if (primaryChildIdx >= 0) {
+            let offsetBeforeActive = 0;
+            for (const p of nonEmptyParents) {
+              if (p === activeParent) break;
+              offsetBeforeActive += p.groupWidth + coupleGap;
+            }
+            const relXs = computeRowPositions(
+              activeParent.rowEntries,
+              0,
+              cardWidth,
+              hGap,
+              groupGap,
+              coupleGap
+            );
+            anchorOffsetInCoupleRow = offsetBeforeActive + relXs[primaryChildIdx] + cardWidth / 2;
+          }
         }
       }
 
-      // Align the couple row so the primary child (or the whole couple row if none marked)
-      // sits directly centered beneath upperCenterX
       const minRowLeft = slotLeft;
       const maxRowLeft = slotLeft + slotWidth - coupleRowW;
       const desiredRowLeft = upperCenterX - anchorOffsetInCoupleRow;
       let rowLeft = Math.max(minRowLeft, Math.min(maxRowLeft, desiredRowLeft));
 
-      // If clamping against the left/right edge of the slot shifted the couple row away from
-      // upperCenterX, shift the upper ancestors by the same delta so they stay centered right above!
-      if (parentsWithUpper.length === 1) {
+      if (parentsWithUpper.length === 1 && !hasSteppedParents) {
         const actualAnchorX = rowLeft + anchorOffsetInCoupleRow;
         const delta = actualAnchorX - upperCenterX;
         if (Math.abs(delta) > 0.5) {
@@ -977,10 +1137,19 @@ export function buildBottomUpLayout(
         }
       }
 
+      const rowGap = hasSteppedParents ? hGap : coupleGap;
       for (const p of node.parents) {
-        p.groupLeftX = rowLeft;
+        if (p.groupWidth > 0) {
+          p.groupLeftX = rowLeft;
+          rowLeft += p.groupWidth + rowGap;
+        } else {
+          p.groupLeftX = rowLeft;
+        }
         updatePrimaryCenter(p);
-        rowLeft += p.groupWidth + coupleGap;
+      }
+
+      if (hasSteppedParents) {
+        return positionSteppedParents(node.parents, upperCenterX);
       }
 
       const primaryParents = node.parents.filter((p) => !p.isSpouseNode);
@@ -995,13 +1164,19 @@ export function buildBottomUpLayout(
 
     // CASE 2: Both parents have ancestors above -> lay out separate upper slots and pull
     // the married couple tightly together at the seam between their slots.
+    const activeParentSubtrees = node.parents.filter((p) => p.subtreeWidth > 0);
     const combinedParentsW =
-      node.parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-      Math.max(0, node.parents.length - 1) * hGap;
+      activeParentSubtrees.reduce((sum, p) => sum + p.subtreeWidth, 0) +
+      Math.max(0, activeParentSubtrees.length - 1) * hGap;
     let cursor = slotLeft + (slotWidth - combinedParentsW) / 2;
     const slots: Array<{ node: InternalTreeNode; left: number; right: number }> = [];
 
     for (const p of node.parents) {
+      if (p.subtreeWidth === 0) {
+        p.groupLeftX = cursor;
+        slots.push({ node: p, left: cursor, right: cursor });
+        continue;
+      }
       const pSlotLeft = cursor;
       const pSlotRight = cursor + p.subtreeWidth;
       assignX(p, pSlotLeft);
@@ -1019,9 +1194,6 @@ export function buildBottomUpLayout(
       const fSlot = slots[fIdx];
       const mSlot = slots[mIdx];
 
-      // Compact the horizontal gap between father's upper subtree and mother's upper subtree
-      // using per-generation contours (Reingold-Tilford style) so neither couple drifts apart
-      // and a primary child (like Mercedes under José–Pura) stays centered beneath its own parents!
       const fLeftC = new Map<number, number>();
       const fRightC = new Map<number, number>();
       const mLeftC = new Map<number, number>();
@@ -1033,21 +1205,34 @@ export function buildBottomUpLayout(
       for (const [g, fRight] of fRightC) {
         const mLeft = mLeftC.get(g);
         if (mLeft !== undefined) {
-          const minGap = g === fSlot.node.generation ? coupleGap : hGap;
+          const minGap = g === fSlot.node.generation && !hasSteppedParents ? coupleGap : hGap;
           maxShiftRight = Math.min(maxShiftRight, mLeft - minGap - fRight);
         }
       }
 
       if (Number.isFinite(maxShiftRight) && maxShiftRight > 0) {
-        // Shift father's entire subtree (and any extra spouses to its left) right toward mother's subtree
         const desiredFatherShift =
-          mSlot.node.groupLeftX - coupleGap - (fSlot.node.groupLeftX + fSlot.node.groupWidth);
+          mSlot.node.groupLeftX -
+          (hasSteppedParents ? hGap : coupleGap) -
+          (fSlot.node.groupLeftX + fSlot.node.groupWidth);
         const shiftAmt = Math.max(0, Math.min(desiredFatherShift, maxShiftRight));
         if (shiftAmt > 0) {
           for (let i = 0; i <= fIdx; i++) {
             shiftSubtreeX(slots[i].node, shiftAmt);
           }
         }
+      }
+
+      if (hasSteppedParents) {
+        // Place the stepped couple tightly together centered cleanly between the two upper sibling branches
+        const fRightEdge =
+          fSlot.node.groupWidth > 0
+            ? fSlot.node.groupLeftX + fSlot.node.groupWidth
+            : fSlot.node.xCenter;
+        const mLeftEdge =
+          mSlot.node.groupWidth > 0 ? mSlot.node.groupLeftX : mSlot.node.xCenter;
+        const seamCenter = (fRightEdge + mLeftEdge) / 2;
+        return positionSteppedParents(node.parents, seamCenter);
       }
 
       // Now ensure father and mother sit tightly together at coupleGap:
@@ -1102,6 +1287,7 @@ export function buildBottomUpLayout(
   function shiftSubtreeX(node: InternalTreeNode, dx: number) {
     if (dx === 0) return;
     node.groupLeftX += dx;
+    node.steppedX += dx;
     node.xCenter += dx;
     for (const p of node.parents) {
       shiftSubtreeX(p, dx);
@@ -1151,8 +1337,33 @@ export function buildBottomUpLayout(
   assignX(rootInternal, startX);
 
   const minGen = rootChildrenRaw.length > 0 ? -1 : 0;
-  const rowStep = cardHeight + vGap;
-  const getRowY = (gen: number) => canvasPadding + (maxGen - gen) * rowStep;
+
+  // Detect which generations contain a stepped couple sub-tier so we assign cumulative Y bands
+  const steppedGens = new Set<number>();
+  function collectSteppedGens(n: InternalTreeNode) {
+    if (n.steppedPrimary) steppedGens.add(n.generation);
+    for (const p of n.parents) collectSteppedGens(p);
+  }
+  collectSteppedGens(rootInternal);
+
+  const stepGap = Math.round(vGap * 0.55);
+  const rowYByGen = new Map<number, number>();
+  const rowStepYByGen = new Map<number, number>();
+  const rowHeightByGen = new Map<number, number>();
+  let yCursor = canvasPadding;
+  for (let g = maxGen; g >= minGen; g--) {
+    rowYByGen.set(g, yCursor);
+    if (steppedGens.has(g)) {
+      rowStepYByGen.set(g, yCursor + cardHeight + stepGap);
+      rowHeightByGen.set(g, cardHeight * 2 + stepGap);
+      yCursor += cardHeight * 2 + stepGap + vGap;
+    } else {
+      rowHeightByGen.set(g, cardHeight);
+      yCursor += cardHeight + vGap;
+    }
+  }
+  const getRowY = (gen: number) => rowYByGen.get(gen) ?? canvasPadding;
+  const getStepY = (gen: number) => rowStepYByGen.get(gen) ?? getRowY(gen);
 
   const nodes: LayoutNode[] = [];
   const edges: LayoutEdge[] = [];
@@ -1268,6 +1479,69 @@ export function buildBottomUpLayout(
       coupleGap
     );
 
+    const connectToParents = (
+      layoutNode: LayoutNode,
+      personObj: Person,
+      nodeKeyStr: string
+    ) => {
+      if (parentPrimaryLayouts.length === 0) return;
+      const matchedFather = personObj.fatherId ? parentByPersonId.get(personObj.fatherId) : undefined;
+      const matchedMother = personObj.motherId ? parentByPersonId.get(personObj.motherId) : undefined;
+      const bendY = layoutNode.y - vGap * 0.48;
+
+      if (matchedFather && matchedMother) {
+        const pairKey = couplePairKey(matchedFather.personId, matchedMother.personId);
+        const unionEdge = coupleEdgeByPair.get(pairKey);
+        if (unionEdge) {
+          edges.push({
+            id: `${nodeKeyStr}->${unionEdge.id}`,
+            fromNodeKey: nodeKeyStr,
+            toNodeKey: unionEdge.id,
+            fromX: layoutNode.x + layoutNode.width / 2,
+            fromY: layoutNode.y,
+            toX: unionEdge.unionX,
+            toY: unionEdge.unionY,
+            bendY,
+            proposed: unionEdge.proposed || personObj.status === 'proposed',
+            branch: unionEdge.branch,
+          });
+        } else {
+          for (const pl of [matchedFather, matchedMother]) {
+            edges.push({
+              id: `${nodeKeyStr}->${pl.nodeKey}`,
+              fromNodeKey: nodeKeyStr,
+              toNodeKey: pl.nodeKey,
+              fromX: layoutNode.x + layoutNode.width / 2,
+              fromY: layoutNode.y,
+              toX: pl.x + pl.width / 2,
+              toY: pl.y + pl.height,
+              bendY,
+              proposed: pl.person.status === 'proposed' || personObj.status === 'proposed',
+              branch: pl.branch === 'unlinked' ? 'root' : pl.branch,
+            });
+          }
+        }
+      } else {
+        const singleParent = matchedFather || matchedMother;
+        if (singleParent) {
+          edges.push({
+            id: `${nodeKeyStr}->${singleParent.nodeKey}`,
+            fromNodeKey: nodeKeyStr,
+            toNodeKey: singleParent.nodeKey,
+            fromX: layoutNode.x + layoutNode.width / 2,
+            fromY: layoutNode.y,
+            toX: singleParent.x + singleParent.width / 2,
+            toY: singleParent.y + singleParent.height,
+            bendY,
+            proposed: singleParent.person.status === 'proposed' || personObj.status === 'proposed',
+            branch: singleParent.branch === 'unlinked' ? 'root' : singleParent.branch,
+          });
+        }
+      }
+    };
+
+    const rowNodeByPersonId = new Map<string, LayoutNode>();
+
     node.rowEntries.forEach((entry, idx) => {
       const sib = entry.person;
       const isPrimary = entry.isPrimary;
@@ -1306,68 +1580,57 @@ export function buildBottomUpLayout(
 
       nodes.push(layoutNode);
       thisRowNodes.push(layoutNode);
+      rowNodeByPersonId.set(sib.id, layoutNode);
       if (isPrimary) {
         primaryLayout = layoutNode;
       }
 
-      // Connect non-spouse entries upward to their parents (via couple union midpoint when both parents exist!)
-      if (!entry.isSpouse && parentPrimaryLayouts.length > 0) {
-        const matchedFather = sib.fatherId ? parentByPersonId.get(sib.fatherId) : undefined;
-        const matchedMother = sib.motherId ? parentByPersonId.get(sib.motherId) : undefined;
-        const bendY = layoutNode.y - vGap * 0.48;
-
-        if (matchedFather && matchedMother) {
-          const pairKey = couplePairKey(matchedFather.personId, matchedMother.personId);
-          const unionEdge = coupleEdgeByPair.get(pairKey);
-          if (unionEdge) {
-            edges.push({
-              id: `${sibKey}->${unionEdge.id}`,
-              fromNodeKey: sibKey,
-              toNodeKey: unionEdge.id,
-              fromX: layoutNode.x + layoutNode.width / 2,
-              fromY: layoutNode.y,
-              toX: unionEdge.unionX,
-              toY: unionEdge.unionY,
-              bendY,
-              proposed:
-                unionEdge.proposed || sib.status === 'proposed',
-              branch: unionEdge.branch,
-            });
-          } else {
-            for (const pl of [matchedFather, matchedMother]) {
-              edges.push({
-                id: `${sibKey}->${pl.nodeKey}`,
-                fromNodeKey: sibKey,
-                toNodeKey: pl.nodeKey,
-                fromX: layoutNode.x + layoutNode.width / 2,
-                fromY: layoutNode.y,
-                toX: pl.x + pl.width / 2,
-                toY: pl.y + pl.height,
-                bendY,
-                proposed: pl.person.status === 'proposed' || sib.status === 'proposed',
-                branch: pl.branch === 'unlinked' ? 'root' : pl.branch,
-              });
-            }
-          }
-        } else {
-          const singleParent = matchedFather || matchedMother;
-          if (singleParent) {
-            edges.push({
-              id: `${sibKey}->${singleParent.nodeKey}`,
-              fromNodeKey: sibKey,
-              toNodeKey: singleParent.nodeKey,
-              fromX: layoutNode.x + layoutNode.width / 2,
-              fromY: layoutNode.y,
-              toX: singleParent.x + singleParent.width / 2,
-              toY: singleParent.y + singleParent.height,
-              bendY,
-              proposed: singleParent.person.status === 'proposed' || sib.status === 'proposed',
-              branch: singleParent.branch === 'unlinked' ? 'root' : singleParent.branch,
-            });
-          }
-        }
+      if (!entry.isSpouse) {
+        connectToParents(layoutNode, sib, sibKey);
       }
     });
+
+    // Build SpouseEdges between siblings and their adjacent spouses in this row
+    const addedRowSpousePairs = new Set<string>();
+    for (const entry of node.rowEntries) {
+      if (!entry.spouseOfId) continue;
+      const spNode = rowNodeByPersonId.get(entry.person.id);
+      const partnerNode = rowNodeByPersonId.get(entry.spouseOfId);
+      if (!spNode || !partnerNode) continue;
+      const pk = couplePairKey(spNode.personId, partnerNode.personId);
+      if (addedRowSpousePairs.has(pk)) continue;
+      addedRowSpousePairs.add(pk);
+      spouseEdges.push(buildSpouseEdgeBetween(partnerNode, spNode, thisRowNodes, node.branch, 0));
+    }
+
+    // If this primary person sits on the dedicated couple sub-tier below its siblings, render it there!
+    if (node.steppedPrimary) {
+      const stepY = getStepY(node.generation);
+      const steppedNode: LayoutNode = {
+        nodeKey: node.nodeKey,
+        personId: node.personId,
+        person: node.person,
+        generation: node.generation,
+        branch: node.branch,
+        x: node.steppedX,
+        y: stepY,
+        width: cardWidth,
+        height: cardHeight,
+        hasParents: node.hasParents,
+        hasProposedParent: node.hasProposedParent,
+        isCollapsed: node.isCollapsed,
+        isCommonAncestor: (personOccurrences.get(node.personId) || 0) > 1,
+        isRootPerson: node.generation === 0,
+        isSpouseNode: node.isSpouseNode,
+      };
+      nodes.push(steppedNode);
+      thisRowNodes.push(steppedNode);
+      primaryLayout = steppedNode;
+
+      if (!node.isSpouseNode) {
+        connectToParents(steppedNode, node.person, node.nodeKey);
+      }
+    }
 
     return { primary: primaryLayout, rowNodes: thisRowNodes };
   }
@@ -1394,11 +1657,15 @@ export function buildBottomUpLayout(
     }
   }
 
-  // Place direct children of Gen 0 in row -1 (below Gen 0), grouped by parent couple!
+  // Place direct children of Gen 0 in row -1 (below Gen 0), grouped by parent couple + with their spouses!
   if (rootChildrenRaw.length > 0 && rootNode) {
     const childY = getRowY(-1);
     const gen0IdsInOrder = gen0Nodes.map((n) => n.personId);
-    const orderedChildren = orderSiblingsByParentSlots(rootChildrenRaw, gen0IdsInOrder);
+    const orderedChildren = expandEntriesWithSpouses(
+      orderSiblingsByParentSlots(rootChildrenRaw, gen0IdsInOrder),
+      data,
+      new Set(gen0IdsInOrder)
+    );
     const childrenTotalW = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap, coupleGap);
 
     // Center children under the root + spouses cluster (or rootNode)
@@ -1447,9 +1714,12 @@ export function buildBottomUpLayout(
       coupleGap
     );
 
+    const childNodesByPersonId = new Map<string, LayoutNode>();
+    const genMinus1Nodes: LayoutNode[] = [];
+
     orderedChildren.forEach((entry, idx) => {
       const child = entry.person;
-      const childKey = `root.C.${child.id}`;
+      const childKey = entry.isSpouse ? `root.C.SP.${child.id}` : `root.C.${child.id}`;
       const cx = childXs[idx];
       const childNode: LayoutNode = {
         nodeKey: childKey,
@@ -1465,8 +1735,13 @@ export function buildBottomUpLayout(
         hasProposedParent: false,
         isCollapsed: false,
         isCommonAncestor: false,
+        isSpouseNode: entry.isSpouse,
       };
       nodes.push(childNode);
+      genMinus1Nodes.push(childNode);
+      childNodesByPersonId.set(child.id, childNode);
+
+      if (entry.isSpouse) return;
 
       const matchedFather = child.fatherId ? gen0NodesByPersonId.get(child.fatherId) : undefined;
       const matchedMother = child.motherId ? gen0NodesByPersonId.get(child.motherId) : undefined;
@@ -1520,6 +1795,19 @@ export function buildBottomUpLayout(
         });
       }
     });
+
+    // Build SpouseEdges between Gen -1 children and their adjacent spouses
+    const addedChildSpousePairs = new Set<string>();
+    for (const entry of orderedChildren) {
+      if (!entry.spouseOfId) continue;
+      const spNode = childNodesByPersonId.get(entry.person.id);
+      const partnerNode = childNodesByPersonId.get(entry.spouseOfId);
+      if (!spNode || !partnerNode) continue;
+      const pk = couplePairKey(spNode.personId, partnerNode.personId);
+      if (addedChildSpousePairs.has(pk)) continue;
+      addedChildSpousePairs.add(pk);
+      spouseEdges.push(buildSpouseEdgeBetween(partnerNode, spNode, genMinus1Nodes, 'root', 0));
+    }
   }
 
   const rows: GenerationRow[] = [];
@@ -1531,7 +1819,7 @@ export function buildBottomUpLayout(
       fullLabel: meta.fullLabel,
       shortLabel: meta.shortLabel,
       y: getRowY(g),
-      height: cardHeight,
+      height: rowHeightByGen.get(g) ?? cardHeight,
     });
   }
 
@@ -1542,8 +1830,7 @@ export function buildBottomUpLayout(
     .sort((a, b) => getFullName(a).localeCompare(getFullName(b)));
 
   let unlinkedZone: UnlinkedZone | null = null;
-  let maxBottomY =
-    canvasPadding + (maxGen - minGen + 1) * cardHeight + Math.max(0, maxGen - minGen) * vGap;
+  let maxBottomY = nodes.reduce((acc, n) => Math.max(acc, n.y + n.height), yCursor);
 
   if (unlinkedPeople.length > 0) {
     const mainTreeMaxRightX = nodes.reduce(

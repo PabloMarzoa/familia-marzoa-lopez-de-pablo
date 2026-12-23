@@ -4,6 +4,7 @@ import {
   formatFullLifespan,
   formatLifespan,
   getFullName,
+  getInitials,
   splitSurnames,
 } from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
@@ -38,6 +39,7 @@ export function PersonCard({
   const isCompactPortrait = layoutMode !== 'desktop';
   const fullName = getFullName(person);
   const [firstSurname, secondSurname] = splitSurnames(person);
+  const initials = getInitials(person);
   const lifespan = formatLifespan(person);
   const fullLifespan = formatFullLifespan(person);
   const birthPlace = (person.birthPlace || '').trim();
@@ -95,12 +97,20 @@ export function PersonCard({
           }
         }}
         style={macroStyle}
-        className={`absolute rounded-[10px] border-2 transition-opacity duration-200 cursor-pointer ${
+        className={`absolute rounded-[10px] border-2 transition-opacity duration-200 cursor-pointer select-none flex items-center justify-center ${
           isProposed ? 'border-dashed' : ''
         } ${isSelected ? 'ring-4 ring-[var(--border-selected)]/60' : ''} ${
           isDimmed ? 'opacity-25' : 'opacity-100'
         }`}
-      />
+      >
+        <span
+          className={`font-heritage font-semibold tracking-wider text-center leading-none ${
+            isRoot ? 'text-[#18140d]/90' : 'text-[#f8f4ec]/95'
+          } ${isCompactPortrait ? 'text-[36px]' : 'text-[44px]'}`}
+        >
+          {initials}
+        </span>
+      </div>
     );
   }
 
@@ -132,8 +142,8 @@ export function PersonCard({
         width: node.width,
         height: node.height,
       }}
-      className={`group absolute rounded-[10px] transition-all duration-150 cursor-pointer select-none flex items-center ${
-        isCompactPortrait ? 'justify-center px-2.5 pt-4 pb-2.5' : 'px-3.5'
+      className={`group absolute rounded-[10px] transition-all duration-150 cursor-pointer select-none flex items-center justify-center ${
+        isCompactPortrait ? 'px-2.5 pt-4 pb-2.5' : 'px-3.5 pt-4 pb-3'
       } ${baseCardStyle} ${isProposed ? 'border-dashed' : ''} ${
         isDimmed ? 'opacity-25' : 'opacity-100'
       }`}
@@ -274,67 +284,65 @@ export function PersonCard({
       )}
 
       {(tier === 'standard' || tier === 'detail') && !isCompactPortrait && (
-        <div className="w-full flex items-center gap-3.5 min-w-0">
+        <div className="w-full flex flex-col items-center text-center min-w-0">
           <PersonAvatar person={person} size="md" />
-          <div className="min-w-0 flex-1">
-            <div className="font-heritage text-[18px] leading-tight font-medium text-[var(--text-primary)] truncate">
-              {fullName}
-            </div>
-
-            {lifespan && (
-              <div
-                title={fullLifespan}
-                className="text-[14px] text-[var(--text-muted)] mt-0.5 truncate"
-              >
-                {lifespan}
-              </div>
-            )}
-
-            {((tier === 'standard' && generation <= 1) || tier === 'detail') && birthPlace && (
-              <div
-                title={`Nacimiento: ${birthPlace}`}
-                className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-1 truncate"
-              >
-                <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-                <span className="truncate">{birthPlace}</span>
-              </div>
-            )}
-
-            {tier === 'detail' && showDeathPlaceRow && (
-              <div
-                title={`Fallecimiento: ${deathPlace || 'Desconocido'}`}
-                className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-0.5 truncate"
-              >
-                <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-                <span className={`truncate ${deathPlace ? '' : 'text-[#d45555] font-medium'}`}>
-                  {deathPlace || 'Desconocido'}
-                </span>
-              </div>
-            )}
-
-            {tier === 'detail' && person.occupation && (
-              <div className="text-[12.5px] text-[var(--text-secondary)] mt-0.5 truncate italic">
-                {person.occupation}
-              </div>
-            )}
-
-            {(notesCount > 0 || docsCount > 0) && (
-              <div className="flex items-center gap-3 mt-1">
-                {notesCount > 0 && (
-                  <span className="inline-flex items-center gap-1 text-[12.5px] text-[var(--text-accent)]">
-                    <StickyNote className="w-3.5 h-3.5" />
-                    {notesCount}
-                  </span>
-                )}
-                {docsCount > 0 && (
-                  <span className="inline-flex items-center gap-1 text-[12.5px] text-[var(--text-doc-badge)]">
-                    <FileText className="w-3.5 h-3.5" />
-                    {docsCount}
-                  </span>
-                )}
-              </div>
-            )}
+          <div className="font-heritage text-[17.5px] leading-tight font-medium text-[var(--text-primary)] line-clamp-2 mt-2 w-full">
+            {fullName}
           </div>
+
+          {lifespan && (
+            <div
+              title={fullLifespan}
+              className="text-[13.5px] text-[var(--text-muted)] mt-0.5 truncate w-full"
+            >
+              {lifespan}
+            </div>
+          )}
+
+          {((tier === 'standard' && generation <= 1) || tier === 'detail') && birthPlace && (
+            <div
+              title={`Nacimiento: ${birthPlace}`}
+              className="flex items-center justify-center gap-1 text-[12.5px] text-[var(--text-faint)] mt-1 w-full"
+            >
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
+              <span className="truncate">{birthPlace}</span>
+            </div>
+          )}
+
+          {tier === 'detail' && showDeathPlaceRow && (
+            <div
+              title={`Fallecimiento: ${deathPlace || 'Desconocido'}`}
+              className="flex items-center justify-center gap-1 text-[12.5px] text-[var(--text-faint)] mt-0.5 w-full"
+            >
+              <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
+              <span className={`truncate ${deathPlace ? '' : 'text-[#d45555] font-medium'}`}>
+                {deathPlace || 'Desconocido'}
+              </span>
+            </div>
+          )}
+
+          {tier === 'detail' && person.occupation && (
+            <div className="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate italic w-full">
+              {person.occupation}
+            </div>
+          )}
+
+          {(notesCount > 0 || docsCount > 0) && (
+            <div className="flex items-center justify-center gap-3 mt-1.5">
+              {notesCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-accent)]">
+                  <StickyNote className="w-3.5 h-3.5" />
+                  {notesCount}
+                </span>
+              )}
+              {docsCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-doc-badge)]">
+                  <FileText className="w-3.5 h-3.5" />
+                  {docsCount}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
