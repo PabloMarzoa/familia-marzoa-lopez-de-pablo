@@ -1,7 +1,13 @@
 import { FileText, Infinity as InfinityIcon, MapPin, Minus, Plus, StickyNote } from 'lucide-react';
 import type { LayoutMode, LayoutNode, ZoomTier } from '../utils/treeLayout';
-import { formatLifespan, getFullName, getPrimarySurname } from '../utils/treeLayout';
+import {
+  formatFullLifespan,
+  formatLifespan,
+  getFullName,
+  splitSurnames,
+} from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
+import { TombstoneIcon } from './TombstoneIcon';
 
 interface PersonCardProps {
   node: LayoutNode;
@@ -31,9 +37,11 @@ export function PersonCard({
   const isProposed = person.status === 'proposed';
   const isCompactPortrait = layoutMode !== 'desktop';
   const fullName = getFullName(person);
-  const surname = getPrimarySurname(person);
+  const [firstSurname, secondSurname] = splitSurnames(person);
   const lifespan = formatLifespan(person);
-  const location = person.birthPlace || person.deathPlace || '';
+  const fullLifespan = formatFullLifespan(person);
+  const birthPlace = (person.birthPlace || '').trim();
+  const deathPlace = (person.deathPlace || '').trim();
   const notesCount = person.notes.length;
   const docsCount = person.documents.length;
 
@@ -170,16 +178,25 @@ export function PersonCard({
         )}
       </button>
 
-      {/* Tier 2: Surname only */}
+      {/* Tier 2: Both Surnames stacked (1st surname top, 2nd surname below) */}
       {tier === 'surname' && (
         <div className="w-full text-center px-1">
           <div
-            className={`font-heritage font-medium tracking-wide text-[var(--text-primary)] truncate ${
-              isCompactPortrait ? 'text-[19px]' : 'text-[22px]'
+            className={`font-heritage font-medium tracking-wide text-[var(--text-primary)] leading-tight truncate ${
+              isCompactPortrait ? 'text-[18px]' : 'text-[21px]'
             }`}
           >
-            {surname}
+            {firstSurname}
           </div>
+          {secondSurname && (
+            <div
+              className={`font-heritage font-normal tracking-wide text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
+                isCompactPortrait ? 'text-[15.5px]' : 'text-[18px]'
+              }`}
+            >
+              {secondSurname}
+            </div>
+          )}
         </div>
       )}
 
@@ -204,14 +221,29 @@ export function PersonCard({
             {fullName}
           </div>
           {lifespan && (
-            <div className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate w-full">
+            <div
+              title={fullLifespan}
+              className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate w-full"
+            >
               {lifespan}
             </div>
           )}
-          {tier === 'detail' && location && (
-            <div className="flex items-center justify-center gap-1 text-[12px] text-[var(--text-faint)] mt-0.5 w-full">
+          {tier === 'detail' && birthPlace && (
+            <div
+              title={`Nacimiento: ${birthPlace}`}
+              className="flex items-center justify-center gap-1 text-[12px] text-[var(--text-faint)] mt-0.5 w-full"
+            >
               <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-              <span className="truncate">{location}</span>
+              <span className="truncate">{birthPlace}</span>
+            </div>
+          )}
+          {tier === 'detail' && deathPlace && (
+            <div
+              title={`Fallecimiento: ${deathPlace}`}
+              className="flex items-center justify-center gap-1 text-[12px] text-[var(--text-faint)] mt-0.5 w-full"
+            >
+              <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
+              <span className="truncate">{deathPlace}</span>
             </div>
           )}
           {(notesCount > 0 || docsCount > 0) && (
@@ -242,13 +274,31 @@ export function PersonCard({
             </div>
 
             {lifespan && (
-              <div className="text-[14px] text-[var(--text-muted)] mt-0.5 truncate">{lifespan}</div>
+              <div
+                title={fullLifespan}
+                className="text-[14px] text-[var(--text-muted)] mt-0.5 truncate"
+              >
+                {lifespan}
+              </div>
             )}
 
-            {((tier === 'standard' && generation <= 1) || tier === 'detail') && location && (
-              <div className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-1 truncate">
+            {((tier === 'standard' && generation <= 1) || tier === 'detail') && birthPlace && (
+              <div
+                title={`Nacimiento: ${birthPlace}`}
+                className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-1 truncate"
+              >
                 <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-                <span className="truncate">{location}</span>
+                <span className="truncate">{birthPlace}</span>
+              </div>
+            )}
+
+            {tier === 'detail' && deathPlace && (
+              <div
+                title={`Fallecimiento: ${deathPlace}`}
+                className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-0.5 truncate"
+              >
+                <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
+                <span className="truncate">{deathPlace}</span>
               </div>
             )}
 

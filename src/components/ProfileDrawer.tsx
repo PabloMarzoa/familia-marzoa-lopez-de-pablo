@@ -37,12 +37,14 @@ import {
 } from '../api/client';
 import {
   compareByBirthDateAsc,
+  formatFullLifespan,
   formatLifespan,
   getFullName,
   getSiblings,
   getSpouses,
 } from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
+import { TombstoneIcon } from './TombstoneIcon';
 
 interface ProfileDrawerProps {
   tree: FamilyTreeData;
@@ -286,6 +288,25 @@ export function ProfileDrawer({
     .filter((p) => p.id !== person.id)
     .sort((a, b) => getFullName(a).localeCompare(getFullName(b)));
 
+  // Collect unique places already used in other cards for autocomplete suggestions
+  const allKnownPlaces = Array.from(
+    new Set(
+      Object.values(tree.people)
+        .flatMap((p) => [p.deathPlace?.trim(), p.birthPlace?.trim()])
+        .filter((place): place is string => Boolean(place))
+    )
+  ).sort((a, b) => a.localeCompare(b, 'es'));
+
+  const knownDeathPlaces = Array.from(
+    new Set([
+      ...Object.values(tree.people)
+        .map((p) => p.deathPlace?.trim())
+        .filter((place): place is string => Boolean(place))
+        .sort((a, b) => a.localeCompare(b, 'es')),
+      ...allKnownPlaces,
+    ])
+  );
+
   const certStatuses: Array<{ category: DocumentCategory; label: string }> = [
     { category: 'birth_certificate', label: 'Partida de nacimiento / bautismo' },
     { category: 'death_certificate', label: 'Partida de defunción / entierro' },
@@ -335,13 +356,21 @@ export function ProfileDrawer({
             <h2 className="font-heritage text-2xl leading-tight font-medium text-[var(--text-primary)] truncate">
               {getFullName(person)}
             </h2>
-            {formatLifespan(person) && (
-              <p className="text-sm text-[var(--text-muted)] mt-0.5">{formatLifespan(person)}</p>
+            {formatFullLifespan(person) && (
+              <p className="text-sm text-[var(--text-muted)] mt-0.5 break-words">
+                {formatFullLifespan(person)}
+              </p>
             )}
             {person.birthPlace && (
               <p className="flex items-center gap-1.5 text-xs text-[var(--text-faint)] mt-1 truncate">
                 <MapPin className="w-3.5 h-3.5 text-[var(--text-accent-soft)] shrink-0" />
                 <span className="truncate">{person.birthPlace}</span>
+              </p>
+            )}
+            {person.deathPlace && (
+              <p className="flex items-center gap-1.5 text-xs text-[var(--text-faint)] mt-0.5 truncate">
+                <TombstoneIcon className="w-3.5 h-3.5 text-[var(--text-accent-soft)] shrink-0" />
+                <span className="truncate">{person.deathPlace}</span>
               </p>
             )}
           </div>
@@ -747,7 +776,7 @@ export function ProfileDrawer({
                     type="text"
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    placeholder="Ej. 1928-04-03 o c. 1898"
+                    placeholder="Texto libre (ej. 1928, 1890-1895, antes de 1900...)"
                     className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
                   />
                 </div>
@@ -755,11 +784,17 @@ export function ProfileDrawer({
                   <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">Lugar nacimiento</label>
                   <input
                     type="text"
+                    list="drawer-birth-places"
                     value={birthPlace}
                     onChange={(e) => setBirthPlace(e.target.value)}
                     placeholder="Ej. Bóveda, Lugo"
                     className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
                   />
+                  <datalist id="drawer-birth-places">
+                    {allKnownPlaces.map((place) => (
+                      <option key={place} value={place} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 
@@ -770,7 +805,7 @@ export function ProfileDrawer({
                     type="text"
                     value={deathDate}
                     onChange={(e) => setDeathDate(e.target.value)}
-                    placeholder="Vacío si vive"
+                    placeholder="Texto libre (vacío si vive)"
                     className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
                   />
                 </div>
@@ -778,11 +813,17 @@ export function ProfileDrawer({
                   <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">Lugar fallecimiento</label>
                   <input
                     type="text"
+                    list="drawer-death-places"
                     value={deathPlace}
                     onChange={(e) => setDeathPlace(e.target.value)}
                     placeholder="Ej. Lugo, Galicia"
                     className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
                   />
+                  <datalist id="drawer-death-places">
+                    {knownDeathPlaces.map((place) => (
+                      <option key={place} value={place} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 

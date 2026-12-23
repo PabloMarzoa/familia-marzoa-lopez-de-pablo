@@ -63,6 +63,18 @@ export function AddPersonModal({
     [tree.people]
   );
 
+  const allKnownPlaces = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          Object.values(tree.people)
+            .flatMap((p) => [p.birthPlace?.trim(), p.deathPlace?.trim()])
+            .filter((place): place is string => Boolean(place))
+        )
+      ).sort((a, b) => a.localeCompare(b, 'es')),
+    [tree.people]
+  );
+
   const linkedTarget = linkToPersonId ? tree.people[linkToPersonId] : undefined;
 
   const targetSpouses = useMemo(
@@ -407,7 +419,7 @@ export function AddPersonModal({
                     type="text"
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    placeholder="Ej. 1985-04-12 o 1985"
+                    placeholder="Ej. 1985, 1890-1895, antes de 1900..."
                     className={inputClass}
                   />
                 </div>
@@ -417,7 +429,7 @@ export function AddPersonModal({
                     type="text"
                     value={deathDate}
                     onChange={(e) => setDeathDate(e.target.value)}
-                    placeholder="Vacío si vive"
+                    placeholder="Texto libre (vacío si vive)"
                     className={inputClass}
                   />
                 </div>
@@ -427,11 +439,17 @@ export function AddPersonModal({
                 <label className={labelClass}>Lugar de nacimiento</label>
                 <input
                   type="text"
+                  list="modal-birth-places"
                   value={birthPlace}
                   onChange={(e) => setBirthPlace(e.target.value)}
                   placeholder="Ej. Lugo, Galicia"
                   className={inputClass}
                 />
+                <datalist id="modal-birth-places">
+                  {allKnownPlaces.map((place) => (
+                    <option key={place} value={place} />
+                  ))}
+                </datalist>
               </div>
             </>
           )}

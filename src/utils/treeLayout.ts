@@ -33,7 +33,7 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
     return {
       mode,
       cardWidth: 170,
-      cardHeight: 168,
+      cardHeight: 180,
       hGap: 16,
       vGap: 62,
       labelGutter: 104,
@@ -44,7 +44,7 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
     return {
       mode,
       cardWidth: 204,
-      cardHeight: 164,
+      cardHeight: 176,
       hGap: 22,
       vGap: 70,
       labelGutter: 218,
@@ -54,7 +54,7 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
   return {
     mode,
     cardWidth: 280,
-    cardHeight: 128,
+    cardHeight: 144,
     hGap: 28,
     vGap: 78,
     labelGutter: 248,
@@ -181,12 +181,18 @@ export function getGenerationMeta(gen: number): {
 
 export function extractYear(dateStr?: string): string {
   if (!dateStr) return '';
-  const match = dateStr.match(/\b(1[0-9]{3}|20[0-9]{2})\b/);
-  if (match) {
-    const prefix = dateStr.trim().toLowerCase().startsWith('c.') ? 'c. ' : '';
-    return `${prefix}${match[1]}`;
-  }
-  return dateStr.trim();
+  const s = dateStr.trim();
+  if (!s) return '';
+
+  // Only shorten strict exact calendar dates (YYYY-MM-DD / DD/MM/YYYY) to their year on compact cards;
+  // preserve any free-form text, intervals ("1890-1895", "entre 1890 y 1895"), notes, or custom formats as-is.
+  const isoExact = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (isoExact) return isoExact[1];
+
+  const euExact = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (euExact) return euExact[3];
+
+  return s;
 }
 
 /**
@@ -294,16 +300,86 @@ export function formatLifespan(person: Person): string {
   return '';
 }
 
+export function formatFullLifespan(person: Person): string {
+  const b = (person.birthDate || '').trim();
+  const d = (person.deathDate || '').trim();
+  if (b && d) return `${b} – ${d}`;
+  if (b) return `n. ${b}`;
+  if (d) return `† ${d}`;
+  return '';
+}
+
 export function getFullName(person: Person): string {
   return [person.firstName, person.lastName].filter(Boolean).join(' ').trim() || 'Sin nombre';
 }
 
-export function getPrimarySurname(person: Person): string {
+const SURNAME_PARTICLES = new Set([
+  'de',
+  'del',
+  'la',
+  'las',
+  'los',
+  'y',
+  'e',
+  'i',
+  'da',
+  'do',
+  'dos',
+  'das',
+  'san',
+  'santa',
+  'van',
+  'von',
+]);
+
+export function splitSurnames(person: Person): [string, string] {
   const last = (person.lastName || '').trim();
-  if (last) {
-    return last.split(/\s+/)[0];
+  if (!last) {
+    return [(person.firstName || 'Sin apellido').trim(), ''];
   }
-  return (person.firstName || 'Sin apellido').trim();
+
+  const tokens = last.split(/\s+/);
+  if (tokens.length === 1) {
+    return [tokens[0], ''];
+  }
+
+  // Group leading particles with the following word (e.g. "de Pablo", "de la Torre")
+  const chunks: string[] = [];
+  let buffer: string[] = [];
+  for (const token of tokens) {
+    buffer.push(token);
+    if (!SURNAME_PARTICLES.has(token.toLowerCase())) {
+      chunks.push(buffer.join(' '));
+      buffer = [];
+    }
+  }
+  if (buffer.length > 0) {
+    if (chunks.length > 0) {
+      chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${buffer.join(' ')}`;
+    } else {
+      chunks.push(buffer.join(' '));
+    }
+  }
+
+  if (chunks.length <= 1) {
+    return [chunks[0] || last, ''];
+  }
+  if (chunks.length === 2) {
+    return [chunks[0], chunks[1]];
+  }
+
+  // Handle compound Spanish surnames like "López de Pablo Marzoa" vs "Marzoa López de Pablo"
+  const startsWithParticle = (chunk: string) =>
+    SURNAME_PARTICLES.has(chunk.split(/\s+/)[0].toLowerCase());
+
+  if (startsWithParticle(chunks[1])) {
+    return [`${chunks[0]} ${chunks[1]}`, chunks.slice(2).join(' ')];
+  }
+  return [chunks[0], chunks.slice(1).join(' ')];
+}
+
+export function getPrimarySurname(person: Person): string {
+  return splitSurnames(person)[0];
 }
 
 function couplePairKey(idA: string, idB: string): string {

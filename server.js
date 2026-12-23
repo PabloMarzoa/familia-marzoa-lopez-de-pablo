@@ -239,9 +239,9 @@ app.post('/api/people', (req, res) => {
     firstName,
     lastName,
     gender,
-    birthDate: sanitizeText(body.birthDate, 60),
+    birthDate: sanitizeText(body.birthDate, 160),
     birthPlace: sanitizeText(body.birthPlace, 160),
-    deathDate: sanitizeText(body.deathDate, 60),
+    deathDate: sanitizeText(body.deathDate, 160),
     deathPlace: sanitizeText(body.deathPlace, 160),
     occupation: sanitizeText(body.occupation, 120),
     bio: sanitizeText(body.bio, 4000),
@@ -496,9 +496,9 @@ app.patch('/api/people/:id', (req, res) => {
   if (body.lastName !== undefined) person.lastName = sanitizeText(body.lastName, 120);
   if (body.gender !== undefined && ALLOWED_GENDERS.has(body.gender)) person.gender = body.gender;
   if (body.status !== undefined && ALLOWED_STATUSES.has(body.status)) person.status = body.status;
-  if (body.birthDate !== undefined) person.birthDate = sanitizeText(body.birthDate, 60);
+  if (body.birthDate !== undefined) person.birthDate = sanitizeText(body.birthDate, 160);
   if (body.birthPlace !== undefined) person.birthPlace = sanitizeText(body.birthPlace, 160);
-  if (body.deathDate !== undefined) person.deathDate = sanitizeText(body.deathDate, 60);
+  if (body.deathDate !== undefined) person.deathDate = sanitizeText(body.deathDate, 160);
   if (body.deathPlace !== undefined) person.deathPlace = sanitizeText(body.deathPlace, 160);
   if (body.occupation !== undefined) person.occupation = sanitizeText(body.occupation, 120);
   if (body.bio !== undefined) person.bio = sanitizeText(body.bio, 4000);
@@ -619,7 +619,7 @@ app.post('/api/people/:id/notes', (req, res) => {
 
   const note = {
     id: `n-${crypto.randomUUID().slice(0, 8)}`,
-    date: sanitizeText(req.body?.date, 60),
+    date: sanitizeText(req.body?.date, 160),
     title: sanitizeText(req.body?.title, 160),
     content,
     source: sanitizeText(req.body?.source, 200),
@@ -706,7 +706,7 @@ app.post('/api/people/:id/documents', upload.single('file'), async (req, res) =>
       size: req.file.size,
       title,
       category,
-      date: sanitizeText(req.body?.date, 60),
+      date: sanitizeText(req.body?.date, 160),
       description: sanitizeText(req.body?.description, 1000),
       uploadedAt: new Date().toISOString(),
     };
