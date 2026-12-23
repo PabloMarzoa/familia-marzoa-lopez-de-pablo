@@ -416,16 +416,19 @@ function computeRowWidth(
   entries: PositionedRowEntry[],
   cardWidth: number,
   hGap: number,
-  groupGap: number
+  groupGap: number,
+  coupleGap: number
 ): number {
   if (entries.length === 0) return 0;
   let w = entries.length * cardWidth;
   for (let i = 1; i < entries.length; i++) {
+    const isCouplePair =
+      entries[i].coupleKey === 'root-cluster' && entries[i - 1].coupleKey === 'root-cluster';
     const differentGroup =
       entries[i].coupleKey !== entries[i - 1].coupleKey &&
       !entries[i].isSpouse &&
       !entries[i - 1].isSpouse;
-    w += differentGroup ? groupGap : hGap;
+    w += isCouplePair ? coupleGap : differentGroup ? groupGap : hGap;
   }
   return w;
 }
@@ -435,17 +438,20 @@ function computeRowPositions(
   startX: number,
   cardWidth: number,
   hGap: number,
-  groupGap: number
+  groupGap: number,
+  coupleGap: number
 ): number[] {
   const xs: number[] = [];
   let cursor = startX;
   for (let i = 0; i < entries.length; i++) {
     if (i > 0) {
+      const isCouplePair =
+        entries[i].coupleKey === 'root-cluster' && entries[i - 1].coupleKey === 'root-cluster';
       const differentGroup =
         entries[i].coupleKey !== entries[i - 1].coupleKey &&
         !entries[i].isSpouse &&
         !entries[i - 1].isSpouse;
-      cursor += differentGroup ? groupGap : hGap;
+      cursor += isCouplePair ? coupleGap : differentGroup ? groupGap : hGap;
     }
     xs.push(cursor);
     cursor += cardWidth;
@@ -571,6 +577,7 @@ export function buildBottomUpLayout(
   const metrics = getLayoutMetrics(mode);
   const { cardWidth, cardHeight, hGap, vGap, labelGutter, canvasPadding } = metrics;
   const groupGap = Math.round(hGap * 1.85);
+  const coupleGap = Math.max(12, Math.round(hGap * 0.6));
 
   const rootPerson = data.people[data.rootPersonId];
   if (!rootPerson) {
@@ -776,23 +783,78 @@ export function buildBottomUpLayout(
       personOccurrences.set(entry.person.id, (personOccurrences.get(entry.person.id) || 0) + 1);
     }
 
-    const groupWidth = computeRowWidth(rowEntries, cardWidth, hGap, groupGap);
+    const groupWidth = computeRowWidth(rowEntries, cardWidth, hGap, groupGap, coupleGap);
+
+    // If a sibling is explicitly marked as primary child, reserve balanced width around it
+    // so it can sit centered directly beneath its parents without colliding with adjacent branches.
+    let alignedGroupWidth = groupWidth;
+    const primaryChildIdx = rowEntries.findIndex(
+      (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
+    );
+    if (primaryChildIdx >= 0 && rowEntries.length > 1) {
+      const relXs = computeRowPositions(rowEntries, 0, cardWidth, hGap, groupGap, coupleGap);
+      const anchorCenter = relXs[primaryChildIdx] + cardWidth / 2;
+      const leftSpan = anchorCenter;
+      const rightSpan = groupWidth - anchorCenter;
+      alignedGroupWidth = Math.max(groupWidth, 2 * Math.max(leftSpan, rightSpan));
+    }
+
+    const parentsWithUpper = parents.filter((p) => p.parents.length > 0);
+    const parentsCoupleRowWidth =
+      parents.length > 0
+        ? parents.reduce((sum, p) => sum + p.groupWidth, 0) +
+          Math.max(0, parents.length - 1) * coupleGap
+        : 0;
 
     let parentsWidth = 0;
     if (parents.length > 0) {
-      parentsWidth =
-        parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-        Math.max(0, parents.length - 1) * hGap;
+      if (parentsWithUpper.length <= 1) {
+        // At most one parent has ancestors above: stack vertically instead of creating a diagonal staircase!
+        const upperW = parentsWithUpper.length === 1 ? parentsWithUpper[0].subtreeWidth : 0;
+        let alignedCoupleRowW = parentsCoupleRowWidth;
+        if (parentsWithUpper.length === 1) {
+          const activeParent = parentsWithUpper[0];
+          const primaryChildIdx = activeParent.rowEntries.findIndex(
+            (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
+          );
+          if (primaryChildIdx >= 0) {
+            let offsetBeforeActive = 0;
+            for (const p of parents) {
+              if (p === activeParent) break;
+              offsetBeforeActive += p.groupWidth + coupleGap;
+            }
+            const relXs = computeRowPositions(
+              activeParent.rowEntries,
+              0,
+              cardWidth,
+              hGap,
+              groupGap,
+              coupleGap
+            );
+            const anchorCenter = offsetBeforeActive + relXs[primaryChildIdx] + cardWidth / 2;
+            alignedCoupleRowW = Math.max(
+              parentsCoupleRowWidth,
+              2 * Math.max(anchorCenter, parentsCoupleRowWidth - anchorCenter)
+            );
+          }
+        }
+        parentsWidth = Math.max(alignedCoupleRowW, upperW);
+      } else {
+        // Both parents have ancestors above: reserve separate non-overlapping upper slots
+        parentsWidth =
+          parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
+          Math.max(0, parents.length - 1) * hGap;
+      }
     }
 
     let childrenWidth = 0;
     if (generation === 0 && rootChildrenRaw.length > 0) {
       const gen0Order = rowEntries.map((e) => e.person.id);
       const orderedChildren = orderSiblingsByParentSlots(rootChildrenRaw, gen0Order);
-      childrenWidth = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap);
+      childrenWidth = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap, coupleGap);
     }
 
-    const subtreeWidth = Math.max(groupWidth, parentsWidth, childrenWidth);
+    const subtreeWidth = Math.max(alignedGroupWidth, parentsWidth, childrenWidth);
 
     return {
       nodeKey: pathKey,
@@ -818,25 +880,261 @@ export function buildBottomUpLayout(
     includeSiblings: true,
   });
 
-  function assignX(node: InternalTreeNode, leftX: number) {
-    if (node.parents.length > 0) {
-      const combinedParentsW =
-        node.parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-        Math.max(0, node.parents.length - 1) * hGap;
-      let cursor = leftX + (node.subtreeWidth - combinedParentsW) / 2;
-      for (const p of node.parents) {
-        assignX(p, cursor);
-        cursor += p.subtreeWidth + hGap;
-      }
-    }
-
-    node.groupLeftX = leftX + (node.subtreeWidth - node.groupWidth) / 2;
-    const xs = computeRowPositions(node.rowEntries, node.groupLeftX, cardWidth, hGap, groupGap);
+  function updatePrimaryCenter(node: InternalTreeNode) {
+    const xs = computeRowPositions(
+      node.rowEntries,
+      node.groupLeftX,
+      cardWidth,
+      hGap,
+      groupGap,
+      coupleGap
+    );
     const primaryIdx = Math.max(
       0,
       node.rowEntries.findIndex((e) => e.isPrimary)
     );
     node.xCenter = (xs[primaryIdx] ?? node.groupLeftX) + cardWidth / 2;
+  }
+
+  function collectSubtreeContours(
+    node: InternalTreeNode,
+    leftMap: Map<number, number>,
+    rightMap: Map<number, number>
+  ) {
+    const l = node.groupLeftX;
+    const r = node.groupLeftX + node.groupWidth;
+    const prevL = leftMap.get(node.generation);
+    const prevR = rightMap.get(node.generation);
+    if (prevL === undefined || l < prevL) leftMap.set(node.generation, l);
+    if (prevR === undefined || r > prevR) rightMap.set(node.generation, r);
+    for (const p of node.parents) {
+      collectSubtreeContours(p, leftMap, rightMap);
+    }
+  }
+
+  function assignParentsOnly(node: InternalTreeNode, slotLeft: number, slotWidth: number): number {
+    if (node.parents.length === 0) {
+      return slotLeft + slotWidth / 2;
+    }
+
+    const parentsWithUpper = node.parents.filter((p) => p.parents.length > 0);
+
+    // CASE 1: At most one parent has ancestors above -> keep the married couple tightly centered
+    // vertically right below the upper ancestors (eliminates diagonal staircase!).
+    if (parentsWithUpper.length <= 1) {
+      const coupleRowW =
+        node.parents.reduce((sum, p) => sum + p.groupWidth, 0) +
+        Math.max(0, node.parents.length - 1) * coupleGap;
+
+      let upperCenterX = slotLeft + slotWidth / 2;
+      let anchorOffsetInCoupleRow = coupleRowW / 2;
+
+      if (parentsWithUpper.length === 1) {
+        const activeParent = parentsWithUpper[0];
+        const upperW = activeParent.subtreeWidth;
+        const upperLeft = slotLeft + (slotWidth - upperW) / 2;
+        upperCenterX = assignParentsOnly(activeParent, upperLeft, upperW);
+
+        // If a sibling inside activeParent's row is marked as primary child,
+        // align THAT child directly underneath upperCenterX (the midpoint of its parents)!
+        const primaryChildIdx = activeParent.rowEntries.findIndex(
+          (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
+        );
+        if (primaryChildIdx >= 0) {
+          let offsetBeforeActive = 0;
+          for (const p of node.parents) {
+            if (p === activeParent) break;
+            offsetBeforeActive += p.groupWidth + coupleGap;
+          }
+          const relXs = computeRowPositions(
+            activeParent.rowEntries,
+            0,
+            cardWidth,
+            hGap,
+            groupGap,
+            coupleGap
+          );
+          anchorOffsetInCoupleRow = offsetBeforeActive + relXs[primaryChildIdx] + cardWidth / 2;
+        }
+      }
+
+      // Align the couple row so the primary child (or the whole couple row if none marked)
+      // sits directly centered beneath upperCenterX
+      const minRowLeft = slotLeft;
+      const maxRowLeft = slotLeft + slotWidth - coupleRowW;
+      let rowLeft = Math.max(
+        minRowLeft,
+        Math.min(maxRowLeft, upperCenterX - anchorOffsetInCoupleRow)
+      );
+
+      for (const p of node.parents) {
+        p.groupLeftX = rowLeft;
+        updatePrimaryCenter(p);
+        rowLeft += p.groupWidth + coupleGap;
+      }
+
+      const primaryParents = node.parents.filter((p) => !p.isSpouseNode);
+      if (primaryParents.length === 2) {
+        return (primaryParents[0].xCenter + primaryParents[1].xCenter) / 2;
+      }
+      if (primaryParents.length === 1) {
+        return primaryParents[0].xCenter;
+      }
+      return slotLeft + slotWidth / 2;
+    }
+
+    // CASE 2: Both parents have ancestors above -> lay out separate upper slots and pull
+    // the married couple tightly together at the seam between their slots.
+    const combinedParentsW =
+      node.parents.reduce((sum, p) => sum + p.subtreeWidth, 0) +
+      Math.max(0, node.parents.length - 1) * hGap;
+    let cursor = slotLeft + (slotWidth - combinedParentsW) / 2;
+    const slots: Array<{ node: InternalTreeNode; left: number; right: number }> = [];
+
+    for (const p of node.parents) {
+      const pSlotLeft = cursor;
+      const pSlotRight = cursor + p.subtreeWidth;
+      assignX(p, pSlotLeft);
+      slots.push({ node: p, left: pSlotLeft, right: pSlotRight });
+      cursor = pSlotRight + hGap;
+    }
+
+    const primaryParentIndices = slots
+      .map((s, idx) => (!s.node.isSpouseNode ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    if (primaryParentIndices.length === 2) {
+      const fIdx = primaryParentIndices[0];
+      const mIdx = primaryParentIndices[1];
+      const fSlot = slots[fIdx];
+      const mSlot = slots[mIdx];
+
+      // Compact the horizontal gap between father's upper subtree and mother's upper subtree
+      // using per-generation contours (Reingold-Tilford style) so neither couple drifts apart
+      // and a primary child (like Mercedes under José–Pura) stays centered beneath its own parents!
+      const fLeftC = new Map<number, number>();
+      const fRightC = new Map<number, number>();
+      const mLeftC = new Map<number, number>();
+      const mRightC = new Map<number, number>();
+      collectSubtreeContours(fSlot.node, fLeftC, fRightC);
+      collectSubtreeContours(mSlot.node, mLeftC, mRightC);
+
+      let maxShiftRight = Number.POSITIVE_INFINITY;
+      for (const [g, fRight] of fRightC) {
+        const mLeft = mLeftC.get(g);
+        if (mLeft !== undefined) {
+          const minGap = g === fSlot.node.generation ? coupleGap : hGap;
+          maxShiftRight = Math.min(maxShiftRight, mLeft - minGap - fRight);
+        }
+      }
+
+      if (Number.isFinite(maxShiftRight) && maxShiftRight > 0) {
+        // Shift father's entire subtree (and any extra spouses to its left) right toward mother's subtree
+        const desiredFatherShift =
+          mSlot.node.groupLeftX - coupleGap - (fSlot.node.groupLeftX + fSlot.node.groupWidth);
+        const shiftAmt = Math.max(0, Math.min(desiredFatherShift, maxShiftRight));
+        if (shiftAmt > 0) {
+          for (let i = 0; i <= fIdx; i++) {
+            shiftSubtreeX(slots[i].node, shiftAmt);
+          }
+        }
+      }
+
+      // Now ensure father and mother sit tightly together at coupleGap:
+      // Prefer keeping whichever side has a marked primaryChild (or deeper/wider upper tree) anchored under its parents!
+      const fHasPrimary = fSlot.node.rowEntries.some((e) => !e.isSpouse && e.person.isPrimaryChild);
+      const mHasPrimary = mSlot.node.rowEntries.some((e) => !e.isSpouse && e.person.isPrimaryChild);
+
+      const currentGap =
+        mSlot.node.groupLeftX - (fSlot.node.groupLeftX + fSlot.node.groupWidth);
+
+      if (currentGap > coupleGap) {
+        if (mHasPrimary && !fHasPrimary) {
+          // Keep mother anchored directly beneath her parents; slide father snug to mother's left
+          fSlot.node.groupLeftX = mSlot.node.groupLeftX - coupleGap - fSlot.node.groupWidth;
+          updatePrimaryCenter(fSlot.node);
+        } else if (fHasPrimary && !mHasPrimary) {
+          // Keep father anchored directly beneath his parents; slide mother snug to father's right
+          mSlot.node.groupLeftX = fSlot.node.groupLeftX + fSlot.node.groupWidth + coupleGap;
+          updatePrimaryCenter(mSlot.node);
+        } else {
+          // Meet smoothly at the midpoint between their natural positions
+          const mid =
+            (fSlot.node.groupLeftX + fSlot.node.groupWidth + mSlot.node.groupLeftX) / 2;
+          fSlot.node.groupLeftX = mid - coupleGap / 2 - fSlot.node.groupWidth;
+          updatePrimaryCenter(fSlot.node);
+          mSlot.node.groupLeftX = mid + coupleGap / 2;
+          updatePrimaryCenter(mSlot.node);
+        }
+      }
+
+      for (let i = fIdx - 1; i >= 0; i--) {
+        const rightNeighbor = slots[i + 1].node;
+        slots[i].node.groupLeftX = rightNeighbor.groupLeftX - coupleGap - slots[i].node.groupWidth;
+        updatePrimaryCenter(slots[i].node);
+      }
+
+      for (let i = mIdx + 1; i < slots.length; i++) {
+        const leftNeighbor = slots[i - 1].node;
+        slots[i].node.groupLeftX = leftNeighbor.groupLeftX + leftNeighbor.groupWidth + coupleGap;
+        updatePrimaryCenter(slots[i].node);
+      }
+
+      return (fSlot.node.xCenter + mSlot.node.xCenter) / 2;
+    }
+
+    if (primaryParentIndices.length === 1) {
+      return slots[primaryParentIndices[0]].node.xCenter;
+    }
+    return slotLeft + slotWidth / 2;
+  }
+
+  function shiftSubtreeX(node: InternalTreeNode, dx: number) {
+    if (dx === 0) return;
+    node.groupLeftX += dx;
+    node.xCenter += dx;
+    for (const p of node.parents) {
+      shiftSubtreeX(p, dx);
+    }
+  }
+
+  function assignX(node: InternalTreeNode, leftX: number) {
+    let desiredCenterX = assignParentsOnly(node, leftX, node.subtreeWidth);
+
+    const minLeft = leftX;
+    const maxLeft = leftX + node.subtreeWidth - node.groupWidth;
+
+    // If a child in this sibling row is marked as primary, center THAT child under desiredCenterX
+    const primaryChildIdx = node.rowEntries.findIndex(
+      (e) => !e.isSpouse && Boolean(e.person.isPrimaryChild)
+    );
+    let targetGroupLeft = desiredCenterX - node.groupWidth / 2;
+    if (primaryChildIdx >= 0) {
+      const relXs = computeRowPositions(
+        node.rowEntries,
+        0,
+        cardWidth,
+        hGap,
+        groupGap,
+        coupleGap
+      );
+      const anchorOffset = relXs[primaryChildIdx] + cardWidth / 2;
+      targetGroupLeft = desiredCenterX - anchorOffset;
+
+      // If parents are too close to the left edge for the primary child's left siblings to fit,
+      // shift the parents' subtrees right so the primary child aligns EXACTLY under its parents' midpoint!
+      if (targetGroupLeft < minLeft && node.parents.length > 0) {
+        const deficit = minLeft - targetGroupLeft;
+        for (const p of node.parents) {
+          shiftSubtreeX(p, deficit);
+        }
+        desiredCenterX += deficit;
+        targetGroupLeft = minLeft;
+      }
+    }
+
+    node.groupLeftX = Math.max(minLeft, Math.min(maxLeft, targetGroupLeft));
+    updatePrimaryCenter(node);
   }
 
   const startX = canvasPadding + labelGutter;
@@ -951,7 +1249,14 @@ export function buildBottomUpLayout(
 
     let primaryLayout!: LayoutNode;
     const thisRowNodes: LayoutNode[] = [];
-    const xs = computeRowPositions(node.rowEntries, node.groupLeftX, cardWidth, hGap, groupGap);
+    const xs = computeRowPositions(
+      node.rowEntries,
+      node.groupLeftX,
+      cardWidth,
+      hGap,
+      groupGap,
+      coupleGap
+    );
 
     node.rowEntries.forEach((entry, idx) => {
       const sib = entry.person;
@@ -1084,7 +1389,7 @@ export function buildBottomUpLayout(
     const childY = getRowY(-1);
     const gen0IdsInOrder = gen0Nodes.map((n) => n.personId);
     const orderedChildren = orderSiblingsByParentSlots(rootChildrenRaw, gen0IdsInOrder);
-    const childrenTotalW = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap);
+    const childrenTotalW = computeRowWidth(orderedChildren, cardWidth, hGap, groupGap, coupleGap);
 
     // Center children under the root + spouses cluster (or rootNode)
     const clusterNodes = gen0Nodes.filter(
@@ -1094,9 +1399,43 @@ export function buildBottomUpLayout(
     const clusterMaxX = Math.max(...clusterNodes.map((n) => n.x + n.width));
     const clusterCenterX = (clusterMinX + clusterMaxX) / 2;
 
-    const desiredStartX = clusterCenterX - childrenTotalW / 2;
+    const desiredStartX = (() => {
+      const primaryChildIdx = orderedChildren.findIndex((e) => Boolean(e.person.isPrimaryChild));
+      if (primaryChildIdx < 0) {
+        return clusterCenterX - childrenTotalW / 2;
+      }
+      const primaryChild = orderedChildren[primaryChildIdx].person;
+      const pNodes: LayoutNode[] = [];
+      if (primaryChild.fatherId && gen0NodesByPersonId.has(primaryChild.fatherId)) {
+        pNodes.push(gen0NodesByPersonId.get(primaryChild.fatherId)!);
+      }
+      if (primaryChild.motherId && gen0NodesByPersonId.has(primaryChild.motherId)) {
+        pNodes.push(gen0NodesByPersonId.get(primaryChild.motherId)!);
+      }
+      const parentsMidX =
+        pNodes.length > 0
+          ? pNodes.reduce((sum, p) => sum + p.x + p.width / 2, 0) / pNodes.length
+          : clusterCenterX;
+      const relChildXs = computeRowPositions(
+        orderedChildren,
+        0,
+        cardWidth,
+        hGap,
+        groupGap,
+        coupleGap
+      );
+      const anchorOffset = relChildXs[primaryChildIdx] + cardWidth / 2;
+      return parentsMidX - anchorOffset;
+    })();
     const childStartX = Math.max(startX, desiredStartX);
-    const childXs = computeRowPositions(orderedChildren, childStartX, cardWidth, hGap, groupGap);
+    const childXs = computeRowPositions(
+      orderedChildren,
+      childStartX,
+      cardWidth,
+      hGap,
+      groupGap,
+      coupleGap
+    );
 
     orderedChildren.forEach((entry, idx) => {
       const child = entry.person;

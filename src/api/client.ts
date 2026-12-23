@@ -21,6 +21,17 @@ export async function fetchTree(): Promise<FamilyTreeData> {
   return handleResponse<FamilyTreeData>(res);
 }
 
+export async function importTreeBackup(
+  payload: unknown
+): Promise<{ tree: FamilyTreeData; importedCount: number }> {
+  const res = await fetch('/api/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<{ tree: FamilyTreeData; importedCount: number }>(res);
+}
+
 export async function updateTreeSettings(payload: {
   rootPersonId?: string;
   familyName?: string;
@@ -90,6 +101,7 @@ export async function updatePerson(
       | 'fatherId'
       | 'motherId'
       | 'spouseIds'
+      | 'isPrimaryChild'
       | 'photoDocumentId'
     >
   >

@@ -94,6 +94,7 @@ export function ProfileDrawer({
   const [bio, setBio] = useState(person.bio || '');
   const [fatherId, setFatherId] = useState(person.fatherId || '');
   const [motherId, setMotherId] = useState(person.motherId || '');
+  const [isPrimaryChild, setIsPrimaryChild] = useState(Boolean(person.isPrimaryChild));
 
   // Note creation form
   const [noteTitle, setNoteTitle] = useState('');
@@ -123,6 +124,7 @@ export function ProfileDrawer({
     setBio(person.bio || '');
     setFatherId(person.fatherId || '');
     setMotherId(person.motherId || '');
+    setIsPrimaryChild(Boolean(person.isPrimaryChild));
     setConfirmDeletePerson(false);
     setFeedback(null);
   }, [person]);
@@ -153,6 +155,7 @@ export function ProfileDrawer({
         bio,
         fatherId: fatherId || null,
         motherId: motherId || null,
+        isPrimaryChild,
       });
       onTreeUpdated(result.tree);
       showToast('ok', 'Cambios guardados en el volumen persistente.');
@@ -246,6 +249,25 @@ export function ProfileDrawer({
       showToast('ok', docId ? 'Foto de perfil actualizada.' : 'Foto de perfil restablecida.');
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Error al actualizar la foto.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTogglePrimaryChild = async (child: Person) => {
+    setSaving(true);
+    try {
+      const nextVal = !child.isPrimaryChild;
+      const result = await updatePerson(child.id, { isPrimaryChild: nextVal });
+      onTreeUpdated(result.tree);
+      showToast(
+        'ok',
+        nextVal
+          ? `${getFullName(child)} marcado como hijo principal (centrado bajo los padres).`
+          : `${getFullName(child)} ya no es hijo principal.`
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Error al actualizar.');
     } finally {
       setSaving(false);
     }
@@ -367,10 +389,16 @@ export function ProfileDrawer({
                 <span className="truncate">{person.birthPlace}</span>
               </p>
             )}
-            {person.deathPlace && (
+            {(person.deathPlace?.trim() || person.deathDate?.trim()) && (
               <p className="flex items-center gap-1.5 text-xs text-[var(--text-faint)] mt-0.5 truncate">
                 <TombstoneIcon className="w-3.5 h-3.5 text-[var(--text-accent-soft)] shrink-0" />
-                <span className="truncate">{person.deathPlace}</span>
+                <span
+                  className={`truncate ${
+                    person.deathPlace?.trim() ? '' : 'text-[#d45555] font-medium'
+                  }`}
+                >
+                  {person.deathPlace?.trim() || 'Desconocido'}
+                </span>
               </p>
             )}
           </div>
@@ -682,30 +710,66 @@ export function ProfileDrawer({
                       child.fatherId === person.id ? child.motherId : child.fatherId;
                     const otherParent = otherParentId ? tree.people[otherParentId] : undefined;
                     return (
-                      <button
+                      <div
                         key={child.id}
-                        type="button"
-                        onClick={() => onSelectPerson(child.id)}
-                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 text-left transition-colors"
+                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2 transition-colors"
                       >
-                        <PersonAvatar person={child} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
-                            {getFullName(child)}
+                        <button
+                          type="button"
+                          onClick={() => onSelectPerson(child.id)}
+                          className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                        >
+                          <PersonAvatar person={child} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
+                                {getFullName(child)}
+                              </span>
+                              {child.isPrimaryChild && (
+                                <span className="shrink-0 rounded-full bg-[var(--text-accent)]/15 border border-[var(--text-accent)]/40 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-accent)]">
+                                  Principal
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-sm text-[var(--text-muted)] truncate">
+                              {[
+                                formatLifespan(child),
+                                otherParent && spouses.length > 1
+                                  ? `con ${getFullName(otherParent)}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
                           </div>
-                          <div className="text-sm text-[var(--text-muted)] truncate">
-                            {[
-                              formatLifespan(child),
-                              otherParent && spouses.length > 1
-                                ? `con ${getFullName(otherParent)}`
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[var(--text-faint)]" />
-                      </button>
+                          <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleTogglePrimaryChild(child)}
+                          title={
+                            child.isPrimaryChild
+                              ? 'Quitar como hijo principal'
+                              : 'Marcar como hijo principal (centrado bajo los padres)'
+                          }
+                          aria-label={
+                            child.isPrimaryChild
+                              ? 'Quitar como hijo principal'
+                              : 'Marcar como hijo principal'
+                          }
+                          className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                            child.isPrimaryChild
+                              ? 'text-[var(--text-accent)] bg-[var(--text-accent)]/12'
+                              : 'text-[var(--text-faint)] hover:text-[var(--text-accent)] hover:bg-[var(--bg-pill-hover)]'
+                          }`}
+                        >
+                          <Star
+                            className="w-4.5 h-4.5"
+                            fill={child.isPrimaryChild ? 'currentColor' : 'none'}
+                          />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -883,6 +947,22 @@ export function ProfileDrawer({
                 </div>
               </div>
 
+              {/* Primary child toggle (centers this person beneath their parents) */}
+              <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPrimaryChild}
+                  onChange={(e) => setIsPrimaryChild(e.target.checked)}
+                  className="h-4.5 w-4.5 rounded accent-[#e0c696]"
+                />
+                <span className="text-[15px] text-[var(--text-primary)] leading-snug">
+                  Hijo principal{' '}
+                  <span className="text-sm text-[var(--text-muted)]">
+                    (centrado debajo de sus padres, hermanos a los lados)
+                  </span>
+                </span>
+              </label>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -1020,6 +1100,22 @@ export function ProfileDrawer({
                 placeholder="Fuente (ej. Registro Civil, Archivo Diocesano, Tradición oral)"
                 className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
               />
+
+              {/* Primary child toggle (centers this person beneath their parents) */}
+              <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPrimaryChild}
+                  onChange={(e) => setIsPrimaryChild(e.target.checked)}
+                  className="h-4.5 w-4.5 rounded accent-[#e0c696]"
+                />
+                <span className="text-[15px] text-[var(--text-primary)] leading-snug">
+                  Hijo principal{' '}
+                  <span className="text-sm text-[var(--text-muted)]">
+                    (centrado debajo de sus padres, hermanos a los lados)
+                  </span>
+                </span>
+              </label>
 
               <button
                 type="submit"
@@ -1161,6 +1257,22 @@ export function ProfileDrawer({
                   Usar esta imagen como retrato en la tarjeta
                 </label>
               )}
+
+              {/* Primary child toggle (centers this person beneath their parents) */}
+              <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPrimaryChild}
+                  onChange={(e) => setIsPrimaryChild(e.target.checked)}
+                  className="h-4.5 w-4.5 rounded accent-[#e0c696]"
+                />
+                <span className="text-[15px] text-[var(--text-primary)] leading-snug">
+                  Hijo principal{' '}
+                  <span className="text-sm text-[var(--text-muted)]">
+                    (centrado debajo de sus padres, hermanos a los lados)
+                  </span>
+                </span>
+              </label>
 
               <button
                 type="submit"

@@ -13,6 +13,7 @@ import {
   Plus,
   Scan,
   Search,
+  Upload,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ interface TreeCanvasProps {
   onSelectPerson: (personId: string) => void;
   onQuickAddParent: (personId: string) => void;
   onOpenNewPersonModal: () => void;
+  onRequestImportFile: (file: File) => void;
 }
 
 const MIN_ZOOM = 0.24;
@@ -102,8 +104,10 @@ export function TreeCanvas({
   onSelectPerson,
   onQuickAddParent,
   onOpenNewPersonModal,
+  onRequestImportFile,
 }: TreeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [zoom, setZoom] = useState(0.92);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -942,6 +946,16 @@ export function TreeCanvas({
 
             <button
               type="button"
+              onClick={() => importInputRef.current?.click()}
+              title="Importar copia de seguridad JSON"
+              aria-label="Importar copia de seguridad JSON"
+              className="h-11 w-11 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-pill-hover)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Upload className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
               onClick={toggleFullscreen}
               title="Pantalla completa"
               className="h-11 w-11 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-pill-hover)] hover:text-[var(--text-primary)] transition-colors"
@@ -1019,6 +1033,18 @@ export function TreeCanvas({
                 <button
                   type="button"
                   onClick={() => {
+                    setShowMorePopover(false);
+                    importInputRef.current?.click();
+                  }}
+                  className="w-full rounded-xl px-3.5 py-3 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-pill-hover)] flex items-center gap-3"
+                >
+                  <Upload className="w-5 h-5 text-[var(--text-muted)]" />
+                  Importar copia JSON
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     toggleFullscreen();
                     setShowMorePopover(false);
                   }}
@@ -1059,6 +1085,21 @@ export function TreeCanvas({
           </div>
         </div>
       </div>
+
+      {/* Hidden file input for JSON backup import */}
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            onRequestImportFile(file);
+          }
+          e.target.value = '';
+        }}
+      />
 
       {/* Auto-appearing Interactive Minimap on Close Zoom-In (Hidden on Mobile, shown on Tablet & Desktop) */}
       {!isMobile && tier === 'detail' && !minimapDismissed && (

@@ -154,7 +154,7 @@ const apiLimiter = rateLimit({
 });
 
 app.use('/api', apiLimiter);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 // TODO(security): Authentication, RBAC, and CSRF tokens are intentionally omitted for this
 // single-family self-hosted MiniPC deployment. Expose behind a private LAN, VPN, or
@@ -191,6 +191,149 @@ app.get('/api/export', (_req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
   res.send(JSON.stringify(treeData, null, 2));
+});
+
+// Import full JSON backup (validates and sanitizes all fields, keeps a pre-import safety backup)
+app.post('/api/import', (req, res) => {
+  const payload = req.body;
+  if (!payload || typeof payload !== 'object' || !payload.people || typeof payload.people !== 'object') {
+    return res.status(400).json({
+      error: 'Archivo JSON no válido: falta el objeto "people" con las fichas del árbol.',
+    });
+  }
+
+  const rawEntries = Object.entries(payload.people);
+  if (rawEntries.length === 0) {
+    return res.status(400).json({ error: 'El archivo importado no contiene ninguna persona.' });
+  }
+  if (rawEntries.length > 5000) {
+    return res.status(400).json({ error: 'El archivo supera el límite máximo de 5000 perfiles.' });
+  }
+
+  const now = new Date().toISOString();
+  const sanitizedPeople = {};
+
+  for (const [key, raw] of rawEntries) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = sanitizeOptionalId(raw.id || key);
+    if (!id) continue;
+
+    const notes = Array.isArray(raw.notes)
+      ? raw.notes
+          .filter((n) => n && typeof n === 'object' && typeof n.content === 'string' && n.content.trim())
+          .slice(0, 500)
+          .map((n) => ({
+            id: sanitizeOptionalId(n.id) || `n-${crypto.randomUUID().slice(0, 8)}`,
+            date: sanitizeText(n.date, 160),
+            title: sanitizeText(n.title, 160),
+            content: sanitizeText(n.content, 4000),
+            source: sanitizeText(n.source, 200),
+            createdAt: typeof n.createdAt === 'string' ? n.createdAt : now,
+          }))
+      : [];
+
+    const documents = Array.isArray(raw.documents)
+      ? raw.documents
+          .filter((d) => d && typeof d === 'object' && typeof d.storedName === 'string')
+          .slice(0, 200)
+          .map((d) => {
+            const safeStored = path.basename(String(d.storedName));
+            return {
+              id: sanitizeOptionalId(d.id) || `d-${crypto.randomUUID().slice(0, 8)}`,
+              storedName: safeStored,
+              originalName: sanitizeDisplayFilename(d.originalName || safeStored),
+              mimeType: ALLOWED_UPLOAD_TYPES.has(d.mimeType)
+                ? d.mimeType
+                : 'application/octet-stream',
+              size: Number.isFinite(Number(d.size)) && Number(d.size) >= 0 ? Number(d.size) : 0,
+              title: sanitizeText(d.title, 160) || sanitizeDisplayFilename(d.originalName || safeStored),
+              category: ALLOWED_DOC_CATEGORIES.has(d.category) ? d.category : 'other',
+              date: sanitizeText(d.date, 160),
+              description: sanitizeText(d.description, 1000),
+              uploadedAt: typeof d.uploadedAt === 'string' ? d.uploadedAt : now,
+            };
+          })
+      : [];
+
+    const photoDocId = sanitizeOptionalId(raw.photoDocumentId);
+    sanitizedPeople[id] = {
+      id,
+      firstName: sanitizeText(raw.firstName, 120),
+      lastName: sanitizeText(raw.lastName, 120),
+      gender: ALLOWED_GENDERS.has(raw.gender) ? raw.gender : 'other',
+      birthDate: sanitizeText(raw.birthDate, 160),
+      birthPlace: sanitizeText(raw.birthPlace, 160),
+      deathDate: sanitizeText(raw.deathDate, 160),
+      deathPlace: sanitizeText(raw.deathPlace, 160),
+      occupation: sanitizeText(raw.occupation, 120),
+      bio: sanitizeText(raw.bio, 4000),
+      status: ALLOWED_STATUSES.has(raw.status) ? raw.status : 'confirmed',
+      fatherId: sanitizeOptionalId(raw.fatherId),
+      motherId: sanitizeOptionalId(raw.motherId),
+      spouseIds: Array.isArray(raw.spouseIds)
+        ? raw.spouseIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
+        : [],
+      siblingIds: Array.isArray(raw.siblingIds)
+        ? raw.siblingIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
+        : [],
+      isPrimaryChild: Boolean(raw.isPrimaryChild),
+      photoDocumentId:
+        photoDocId && documents.some((d) => d.id === photoDocId) ? photoDocId : null,
+      notes,
+      documents,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : now,
+    };
+  }
+
+  const validIds = Object.keys(sanitizedPeople);
+  if (validIds.length === 0) {
+    return res.status(400).json({ error: 'No se encontró ninguna ficha válida en el archivo JSON.' });
+  }
+
+  // Clean up dangling references to non-existent IDs or self-links
+  for (const person of Object.values(sanitizedPeople)) {
+    if (person.fatherId && (person.fatherId === person.id || !sanitizedPeople[person.fatherId])) {
+      person.fatherId = null;
+    }
+    if (person.motherId && (person.motherId === person.id || !sanitizedPeople[person.motherId])) {
+      person.motherId = null;
+    }
+    person.spouseIds = Array.from(
+      new Set(person.spouseIds.filter((sid) => sid !== person.id && Boolean(sanitizedPeople[sid])))
+    );
+    person.siblingIds = Array.from(
+      new Set(person.siblingIds.filter((sid) => sid !== person.id && Boolean(sanitizedPeople[sid])))
+    );
+  }
+
+  const requestedRoot = sanitizeOptionalId(payload.rootPersonId);
+  const rootPersonId =
+    requestedRoot && sanitizedPeople[requestedRoot] ? requestedRoot : validIds[0];
+
+  const familyName =
+    sanitizeText(payload.familyName, 120) || treeData.familyName || 'Marzoa López de Pablo';
+
+  // Save a safety backup of the previous state before overwriting
+  try {
+    const preImportBackup = path.join(DATA_DIR, 'family-tree.pre-import.bak.json');
+    fs.writeFileSync(preImportBackup, JSON.stringify(treeData, null, 2), {
+      encoding: 'utf-8',
+      mode: 0o640,
+    });
+  } catch {
+    // Non-fatal if backup cannot be written
+  }
+
+  treeData = {
+    version: Number(payload.version) || 1,
+    familyName,
+    rootPersonId,
+    people: sanitizedPeople,
+    updatedAt: now,
+  };
+
+  saveTreeData(treeData);
+  return res.json({ tree: treeData, importedCount: validIds.length });
 });
 
 // Update tree settings (rootPersonId, familyName)
@@ -250,6 +393,7 @@ app.post('/api/people', (req, res) => {
     motherId: motherId && treeData.people[motherId] ? motherId : null,
     spouseIds: [],
     siblingIds: [],
+    isPrimaryChild: Boolean(body.isPrimaryChild),
     photoDocumentId: null,
     notes: [],
     documents: [],
@@ -558,6 +702,27 @@ app.patch('/api/people/:id', (req, res) => {
       person.photoDocumentId = null;
     } else if (person.documents.some((d) => d.id === cleanPhotoId)) {
       person.photoDocumentId = cleanPhotoId;
+    }
+  }
+
+  if (body.isPrimaryChild !== undefined) {
+    const nextPrimary = Boolean(body.isPrimaryChild);
+    person.isPrimaryChild = nextPrimary;
+    if (nextPrimary) {
+      // Ensure only one sibling in the same sibling group is marked as primary child
+      const nowIso = new Date().toISOString();
+      const directSibs = new Set(person.siblingIds || []);
+      for (const other of Object.values(treeData.people)) {
+        if (other.id === person.id || !other.isPrimaryChild) continue;
+        const sameFather = Boolean(person.fatherId && other.fatherId === person.fatherId);
+        const sameMother = Boolean(person.motherId && other.motherId === person.motherId);
+        const explicitSib =
+          directSibs.has(other.id) || Boolean(other.siblingIds?.includes(person.id));
+        if (sameFather || sameMother || explicitSib) {
+          other.isPrimaryChild = false;
+          other.updatedAt = nowIso;
+        }
+      }
     }
   }
 

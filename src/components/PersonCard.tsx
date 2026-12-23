@@ -42,6 +42,8 @@ export function PersonCard({
   const fullLifespan = formatFullLifespan(person);
   const birthPlace = (person.birthPlace || '').trim();
   const deathPlace = (person.deathPlace || '').trim();
+  const hasDeathDate = Boolean((person.deathDate || '').trim());
+  const showDeathPlaceRow = Boolean(deathPlace || hasDeathDate);
   const notesCount = person.notes.length;
   const docsCount = person.documents.length;
 
@@ -94,8 +96,10 @@ export function PersonCard({
         }}
         style={macroStyle}
         className={`absolute rounded-[10px] border-2 transition-opacity duration-200 cursor-pointer ${
-          isSelected ? 'ring-4 ring-[var(--border-selected)]/60' : ''
-        } ${isDimmed ? 'opacity-25' : 'opacity-100'}`}
+          isProposed ? 'border-dashed' : ''
+        } ${isSelected ? 'ring-4 ring-[var(--border-selected)]/60' : ''} ${
+          isDimmed ? 'opacity-25' : 'opacity-100'
+        }`}
       />
     );
   }
@@ -130,7 +134,9 @@ export function PersonCard({
       }}
       className={`group absolute rounded-[10px] transition-all duration-150 cursor-pointer select-none flex items-center ${
         isCompactPortrait ? 'justify-center px-2.5 pt-4 pb-2.5' : 'px-3.5'
-      } ${baseCardStyle} ${isDimmed ? 'opacity-25' : 'opacity-100'}`}
+      } ${baseCardStyle} ${isProposed ? 'border-dashed' : ''} ${
+        isDimmed ? 'opacity-25' : 'opacity-100'
+      }`}
     >
       {/* Left amber accent bar for proposed/uncertain links */}
       {isProposed && (
@@ -237,13 +243,15 @@ export function PersonCard({
               <span className="truncate">{birthPlace}</span>
             </div>
           )}
-          {tier === 'detail' && deathPlace && (
+          {tier === 'detail' && showDeathPlaceRow && (
             <div
-              title={`Fallecimiento: ${deathPlace}`}
+              title={`Fallecimiento: ${deathPlace || 'Desconocido'}`}
               className="flex items-center justify-center gap-1 text-[12px] text-[var(--text-faint)] mt-0.5 w-full"
             >
               <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-              <span className="truncate">{deathPlace}</span>
+              <span className={`truncate ${deathPlace ? '' : 'text-[#d45555] font-medium'}`}>
+                {deathPlace || 'Desconocido'}
+              </span>
             </div>
           )}
           {(notesCount > 0 || docsCount > 0) && (
@@ -292,13 +300,15 @@ export function PersonCard({
               </div>
             )}
 
-            {tier === 'detail' && deathPlace && (
+            {tier === 'detail' && showDeathPlaceRow && (
               <div
-                title={`Fallecimiento: ${deathPlace}`}
+                title={`Fallecimiento: ${deathPlace || 'Desconocido'}`}
                 className="flex items-center gap-1 text-[13px] text-[var(--text-faint)] mt-0.5 truncate"
               >
                 <TombstoneIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-accent-soft)]" />
-                <span className="truncate">{deathPlace}</span>
+                <span className={`truncate ${deathPlace ? '' : 'text-[#d45555] font-medium'}`}>
+                  {deathPlace || 'Desconocido'}
+                </span>
               </div>
             )}
 
