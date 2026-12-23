@@ -31,6 +31,9 @@ export function AddPersonModal({
   // New-person fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [secondLastName, setSecondLastName] = useState('');
+  const [firstSurnameItalic, setFirstSurnameItalic] = useState(false);
+  const [secondSurnameItalic, setSecondSurnameItalic] = useState(false);
   const [gender, setGender] = useState<Gender>(
     defaultLinkRole === 'mother' ? 'female' : defaultLinkRole === 'father' ? 'male' : 'male'
   );
@@ -103,7 +106,8 @@ export function AddPersonModal({
     return peopleList.filter((p) => {
       if (p.id === linkToPersonId) return false;
       if (query) {
-        const hay = `${p.firstName} ${p.lastName} ${p.birthPlace || ''}`.toLowerCase();
+        const hay =
+          `${p.firstName} ${p.lastName} ${p.secondLastName || ''} ${p.birthPlace || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -165,7 +169,7 @@ export function AddPersonModal({
       return;
     }
 
-    if (!firstName.trim() && !lastName.trim()) {
+    if (!firstName.trim() && !lastName.trim() && !secondLastName.trim()) {
       setError('Introduce al menos un nombre o apellido.');
       return;
     }
@@ -174,6 +178,9 @@ export function AddPersonModal({
       const result = await createPerson({
         firstName,
         lastName,
+        secondLastName,
+        firstSurnameItalic,
+        secondSurnameItalic,
         gender,
         status,
         birthDate,
@@ -361,28 +368,71 @@ export function AddPersonModal({
           ) : (
             /* CREATE NEW PERSON FORM */
             <>
+              <div>
+                <label className={labelClass}>Nombre *</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="Ej. Manuel"
+                  className={inputClass}
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Nombre *</label>
-                  <input
-                    type="text"
-                    required
-                    autoFocus
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="Ej. Manuel"
-                    className={inputClass}
-                  />
+                  <label className={labelClass}>Primer apellido</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Ej. Marzoa"
+                      className={`${inputClass} ${firstSurnameItalic ? 'italic' : ''}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFirstSurnameItalic((v) => !v)}
+                      title="Poner primer apellido en cursiva"
+                      aria-label="Primer apellido en cursiva"
+                      aria-pressed={firstSurnameItalic}
+                      className={`h-12 w-11 shrink-0 rounded-xl border font-heritage italic text-lg font-semibold transition-colors ${
+                        firstSurnameItalic
+                          ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      I
+                    </button>
+                  </div>
                 </div>
                 <div>
-                  <label className={labelClass}>Apellidos</label>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Ej. Marzoa López de Pablo"
-                    className={inputClass}
-                  />
+                  <label className={labelClass}>Segundo apellido</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={secondLastName}
+                      onChange={(e) => setSecondLastName(e.target.value)}
+                      placeholder="Ej. López de Pablo"
+                      className={`${inputClass} ${secondSurnameItalic ? 'italic' : ''}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSecondSurnameItalic((v) => !v)}
+                      title="Poner segundo apellido en cursiva"
+                      aria-label="Segundo apellido en cursiva"
+                      aria-pressed={secondSurnameItalic}
+                      className={`h-12 w-11 shrink-0 rounded-xl border font-heritage italic text-lg font-semibold transition-colors ${
+                        secondSurnameItalic
+                          ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      I
+                    </button>
+                  </div>
                 </div>
               </div>
 

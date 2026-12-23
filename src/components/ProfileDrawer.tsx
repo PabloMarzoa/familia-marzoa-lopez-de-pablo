@@ -18,7 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CARD_COLOR_OPTIONS,
   DOCUMENT_CATEGORY_LABELS,
+  type CardColor,
   type DocumentCategory,
   type FamilyTreeData,
   type Gender,
@@ -44,6 +46,7 @@ import {
   getSpouses,
 } from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
+import { PersonFullName } from './PersonFullName';
 import { TombstoneIcon } from './TombstoneIcon';
 
 interface ProfileDrawerProps {
@@ -84,6 +87,11 @@ export function ProfileDrawer({
   // Form state for editing person details
   const [firstName, setFirstName] = useState(person.firstName);
   const [lastName, setLastName] = useState(person.lastName);
+  const [secondLastName, setSecondLastName] = useState(person.secondLastName || '');
+  const [firstSurnameItalic, setFirstSurnameItalic] = useState(Boolean(person.firstSurnameItalic));
+  const [secondSurnameItalic, setSecondSurnameItalic] = useState(
+    Boolean(person.secondSurnameItalic)
+  );
   const [gender, setGender] = useState<Gender>(person.gender);
   const [status, setStatus] = useState<LinkStatus>(person.status);
   const [birthDate, setBirthDate] = useState(person.birthDate || '');
@@ -95,6 +103,7 @@ export function ProfileDrawer({
   const [fatherId, setFatherId] = useState(person.fatherId || '');
   const [motherId, setMotherId] = useState(person.motherId || '');
   const [isPrimaryChild, setIsPrimaryChild] = useState(Boolean(person.isPrimaryChild));
+  const [cardColor, setCardColor] = useState<CardColor | ''>(person.cardColor || '');
 
   // Note creation form
   const [noteTitle, setNoteTitle] = useState('');
@@ -114,6 +123,9 @@ export function ProfileDrawer({
   useEffect(() => {
     setFirstName(person.firstName);
     setLastName(person.lastName);
+    setSecondLastName(person.secondLastName || '');
+    setFirstSurnameItalic(Boolean(person.firstSurnameItalic));
+    setSecondSurnameItalic(Boolean(person.secondSurnameItalic));
     setGender(person.gender);
     setStatus(person.status);
     setBirthDate(person.birthDate || '');
@@ -125,6 +137,7 @@ export function ProfileDrawer({
     setFatherId(person.fatherId || '');
     setMotherId(person.motherId || '');
     setIsPrimaryChild(Boolean(person.isPrimaryChild));
+    setCardColor(person.cardColor || '');
     setConfirmDeletePerson(false);
     setFeedback(null);
   }, [person]);
@@ -145,6 +158,9 @@ export function ProfileDrawer({
       const result = await updatePerson(person.id, {
         firstName,
         lastName,
+        secondLastName,
+        firstSurnameItalic,
+        secondSurnameItalic,
         gender,
         status,
         birthDate,
@@ -156,6 +172,7 @@ export function ProfileDrawer({
         fatherId: fatherId || null,
         motherId: motherId || null,
         isPrimaryChild,
+        cardColor: cardColor || null,
       });
       onTreeUpdated(result.tree);
       showToast('ok', 'Cambios guardados en el volumen persistente.');
@@ -346,16 +363,16 @@ export function ProfileDrawer({
       >
         {/* Top Bar */}
         <div className="shrink-0 flex items-center justify-between px-5 pt-4 sm:pt-3.5 pb-3 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
               Perfil
             </span>
             {person.status === 'proposed' ? (
-              <span className="rounded-full bg-[var(--edge-proposed)]/15 border border-[var(--edge-proposed)]/45 px-2.5 py-0.5 text-xs font-medium text-[var(--text-proposed)]">
+              <span className="rounded-full bg-[var(--edge-proposed)]/15 border border-[var(--edge-proposed)]/45 px-3 py-0.5 text-sm font-medium text-[var(--text-proposed)]">
                 Propuesta
               </span>
             ) : (
-              <span className="rounded-full bg-[var(--edge-confirmed)]/20 border border-[var(--edge-confirmed)]/40 px-2.5 py-0.5 text-xs font-medium text-[var(--text-confirmed)]">
+              <span className="rounded-full bg-[var(--edge-confirmed)]/20 border border-[var(--edge-confirmed)]/40 px-3 py-0.5 text-sm font-medium text-[var(--text-confirmed)]">
                 Confirmado
               </span>
             )}
@@ -376,22 +393,32 @@ export function ProfileDrawer({
           <PersonAvatar person={person} size="lg" />
           <div className="min-w-0 flex-1">
             <h2 className="font-heritage text-2xl leading-tight font-medium text-[var(--text-primary)] truncate">
-              {getFullName(person)}
+              <PersonFullName person={person} />
             </h2>
-            {formatFullLifespan(person) && (
-              <p className="text-sm text-[var(--text-muted)] mt-0.5 break-words">
-                {formatFullLifespan(person)}
-              </p>
-            )}
+            <p className="text-[15px] text-[var(--text-muted)] mt-1 break-words">
+              {person.birthDate?.trim() ? (
+                formatFullLifespan(person)
+              ) : person.deathDate?.trim() ? (
+                <>
+                  <span className="text-[#d45555] font-medium">Año</span>
+                  {` – ${person.deathDate.trim()}`}
+                </>
+              ) : (
+                <>
+                  {'n. '}
+                  <span className="text-[#d45555] font-medium">Año</span>
+                </>
+              )}
+            </p>
             {person.birthPlace && (
-              <p className="flex items-center gap-1.5 text-xs text-[var(--text-faint)] mt-1 truncate">
-                <MapPin className="w-3.5 h-3.5 text-[var(--text-accent-soft)] shrink-0" />
+              <p className="flex items-center gap-1.5 text-[15px] text-[var(--text-faint)] mt-1 truncate">
+                <MapPin className="w-4 h-4 text-[var(--text-accent-soft)] shrink-0" />
                 <span className="truncate">{person.birthPlace}</span>
               </p>
             )}
             {(person.deathPlace?.trim() || person.deathDate?.trim()) && (
-              <p className="flex items-center gap-1.5 text-xs text-[var(--text-faint)] mt-0.5 truncate">
-                <TombstoneIcon className="w-3.5 h-3.5 text-[var(--text-accent-soft)] shrink-0" />
+              <p className="flex items-center gap-1.5 text-[15px] text-[var(--text-faint)] mt-0.5 truncate">
+                <TombstoneIcon className="w-4 h-4 text-[var(--text-accent-soft)] shrink-0" />
                 <span
                   className={`truncate ${
                     person.deathPlace?.trim() ? '' : 'text-[#d45555] font-medium'
@@ -503,7 +530,7 @@ export function ProfileDrawer({
                     <button
                       type="button"
                       onClick={() => onAddRelative(person.id, 'father')}
-                      className="text-[11px] text-[#e0c696] hover:underline flex items-center gap-0.5"
+                      className="text-[15px] text-[var(--text-accent)] hover:underline flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" /> Padre
                     </button>
@@ -512,7 +539,7 @@ export function ProfileDrawer({
                     <button
                       type="button"
                       onClick={() => onAddRelative(person.id, 'mother')}
-                      className="text-[11px] text-[#e0c696] hover:underline flex items-center gap-0.5"
+                      className="text-[15px] text-[var(--text-accent)] hover:underline flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" /> Madre
                     </button>
@@ -576,7 +603,7 @@ export function ProfileDrawer({
                 <button
                   type="button"
                   onClick={() => onAddRelative(person.id, 'spouse')}
-                  className="text-xs font-medium text-[var(--text-accent)] hover:underline flex items-center gap-0.5"
+                  className="text-[15px] font-medium text-[var(--text-accent)] hover:underline flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> Pareja
                 </button>
@@ -637,7 +664,7 @@ export function ProfileDrawer({
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--text-faint)] italic">
+                <p className="text-sm text-[var(--text-faint)] italic">
                   Sin parejas registradas todavía.
                 </p>
               )}
@@ -652,7 +679,7 @@ export function ProfileDrawer({
                 <button
                   type="button"
                   onClick={() => onAddRelative(person.id, 'sibling')}
-                  className="text-xs font-medium text-[var(--text-accent)] hover:underline flex items-center gap-0.5"
+                  className="text-[15px] font-medium text-[var(--text-accent)] hover:underline flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> Hermano/a
                 </button>
@@ -683,7 +710,7 @@ export function ProfileDrawer({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--text-faint)] italic">
+                <p className="text-sm text-[var(--text-faint)] italic">
                   Sin hermanos registrados todavía.
                 </p>
               )}
@@ -698,7 +725,7 @@ export function ProfileDrawer({
                 <button
                   type="button"
                   onClick={() => onAddRelative(person.id, 'child')}
-                  className="text-xs font-medium text-[var(--text-accent)] hover:underline flex items-center gap-0.5"
+                  className="text-[15px] font-medium text-[var(--text-accent)] hover:underline flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" /> Hijo/a
                 </button>
@@ -774,7 +801,7 @@ export function ProfileDrawer({
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--text-faint)] italic">
+                <p className="text-sm text-[var(--text-faint)] italic">
                   Sin hijos registrados todavía.
                 </p>
               )}
@@ -786,24 +813,78 @@ export function ProfileDrawer({
                 Editar ficha
               </h3>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">
+                  Nombre
+                </label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-accent)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">Nombre</label>
-                  <input
-                    type="text"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-accent)]"
-                  />
+                  <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">
+                    Primer apellido
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Ej. Marzoa"
+                      className={`w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)] ${
+                        firstSurnameItalic ? 'italic' : ''
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFirstSurnameItalic((v) => !v)}
+                      title="Poner primer apellido en cursiva"
+                      aria-label="Primer apellido en cursiva"
+                      aria-pressed={firstSurnameItalic}
+                      className={`h-12 w-11 shrink-0 rounded-lg border font-heritage italic text-lg font-semibold transition-colors ${
+                        firstSurnameItalic
+                          ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      I
+                    </button>
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">Apellidos</label>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-accent)]"
-                  />
+                  <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-1.5">
+                    Segundo apellido
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={secondLastName}
+                      onChange={(e) => setSecondLastName(e.target.value)}
+                      placeholder="Ej. López de Pablo"
+                      className={`w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)] ${
+                        secondSurnameItalic ? 'italic' : ''
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSecondSurnameItalic((v) => !v)}
+                      title="Poner segundo apellido en cursiva"
+                      aria-label="Segundo apellido en cursiva"
+                      aria-pressed={secondSurnameItalic}
+                      className={`h-12 w-11 shrink-0 rounded-lg border font-heritage italic text-lg font-semibold transition-colors ${
+                        secondSurnameItalic
+                          ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      I
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -947,6 +1028,36 @@ export function ProfileDrawer({
                 </div>
               </div>
 
+              {/* Card color palette selector */}
+              <div>
+                <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-2">
+                  Color de la tarjeta
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {CARD_COLOR_OPTIONS.map((opt) => {
+                    const active = cardColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value || 'default'}
+                        type="button"
+                        onClick={() => setCardColor(opt.value)}
+                        className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium border transition-colors ${
+                          active
+                            ? 'bg-[var(--bg-tab-active)] border-[var(--text-accent)] text-[var(--text-primary)] shadow-sm'
+                            : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-white/25 shrink-0"
+                          style={{ backgroundColor: opt.swatch }}
+                        />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Primary child toggle (centers this person beneath their parents) */}
               <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
                 <input
@@ -957,7 +1068,7 @@ export function ProfileDrawer({
                 />
                 <span className="text-[15px] text-[var(--text-primary)] leading-snug">
                   Hijo principal{' '}
-                  <span className="text-sm text-[var(--text-muted)]">
+                  <span className="text-[15px] text-[var(--text-muted)]">
                     (centrado debajo de sus padres, hermanos a los lados)
                   </span>
                 </span>
@@ -1101,6 +1212,36 @@ export function ProfileDrawer({
                 className="w-full rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] px-3.5 py-3 text-base text-[var(--text-primary)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--text-accent)]"
               />
 
+              {/* Card color palette selector */}
+              <div>
+                <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-2">
+                  Color de la tarjeta
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {CARD_COLOR_OPTIONS.map((opt) => {
+                    const active = cardColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value || 'default'}
+                        type="button"
+                        onClick={() => setCardColor(opt.value)}
+                        className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium border transition-colors ${
+                          active
+                            ? 'bg-[var(--bg-tab-active)] border-[var(--text-accent)] text-[var(--text-primary)] shadow-sm'
+                            : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-white/25 shrink-0"
+                          style={{ backgroundColor: opt.swatch }}
+                        />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Primary child toggle (centers this person beneath their parents) */}
               <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
                 <input
@@ -1111,7 +1252,7 @@ export function ProfileDrawer({
                 />
                 <span className="text-[15px] text-[var(--text-primary)] leading-snug">
                   Hijo principal{' '}
-                  <span className="text-sm text-[var(--text-muted)]">
+                  <span className="text-[15px] text-[var(--text-muted)]">
                     (centrado debajo de sus padres, hermanos a los lados)
                   </span>
                 </span>
@@ -1258,6 +1399,36 @@ export function ProfileDrawer({
                 </label>
               )}
 
+              {/* Card color palette selector */}
+              <div>
+                <label className="block text-[15px] font-medium text-[var(--text-muted)] mb-2">
+                  Color de la tarjeta
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {CARD_COLOR_OPTIONS.map((opt) => {
+                    const active = cardColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value || 'default'}
+                        type="button"
+                        onClick={() => setCardColor(opt.value)}
+                        className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium border transition-colors ${
+                          active
+                            ? 'bg-[var(--bg-tab-active)] border-[var(--text-accent)] text-[var(--text-primary)] shadow-sm'
+                            : 'bg-[var(--bg-input)] border-[var(--border-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-white/25 shrink-0"
+                          style={{ backgroundColor: opt.swatch }}
+                        />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Primary child toggle (centers this person beneath their parents) */}
               <label className="flex items-center gap-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3.5 py-3 cursor-pointer">
                 <input
@@ -1268,7 +1439,7 @@ export function ProfileDrawer({
                 />
                 <span className="text-[15px] text-[var(--text-primary)] leading-snug">
                   Hijo principal{' '}
-                  <span className="text-sm text-[var(--text-muted)]">
+                  <span className="text-[15px] text-[var(--text-muted)]">
                     (centrado debajo de sus padres, hermanos a los lados)
                   </span>
                 </span>

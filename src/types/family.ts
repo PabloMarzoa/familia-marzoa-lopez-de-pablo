@@ -1,5 +1,6 @@
 export type Gender = 'male' | 'female' | 'other';
 export type LinkStatus = 'confirmed' | 'proposed';
+export type CardColor = 'green' | 'burgundy' | 'blue' | 'amber' | 'plum' | 'slate';
 export type DocumentCategory =
   | 'birth_certificate'
   | 'death_certificate'
@@ -33,7 +34,10 @@ export interface PersonDocument {
 export interface Person {
   id: string;
   firstName: string;
-  lastName: string;
+  lastName: string; // Primer apellido
+  secondLastName?: string; // Segundo apellido
+  firstSurnameItalic?: boolean;
+  secondSurnameItalic?: boolean;
   gender: Gender;
   birthDate?: string;
   birthPlace?: string;
@@ -47,6 +51,7 @@ export interface Person {
   spouseIds: string[];
   siblingIds?: string[];
   isPrimaryChild?: boolean;
+  cardColor?: CardColor | null;
   photoDocumentId?: string | null;
   notes: PersonNote[];
   documents: PersonDocument[];
@@ -69,3 +74,17 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   historical_doc: 'Documento histórico',
   other: 'Otro documento',
 };
+
+export const CARD_COLOR_OPTIONS: Array<{
+  value: CardColor | '';
+  label: string;
+  swatch: string;
+}> = [
+  { value: '', label: 'Automático', swatch: '#3a4f49' },
+  { value: 'green', label: 'Verde', swatch: '#2f6b53' },
+  { value: 'burgundy', label: 'Borgoña', swatch: '#7a3345' },
+  { value: 'blue', label: 'Azul', swatch: '#2e577d' },
+  { value: 'amber', label: 'Ocre', swatch: '#8c6930' },
+  { value: 'plum', label: 'Ciruela', swatch: '#5e4378' },
+  { value: 'slate', label: 'Pizarra', swatch: '#525d66' },
+];

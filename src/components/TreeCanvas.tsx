@@ -44,7 +44,7 @@ interface TreeCanvasProps {
 }
 
 const MIN_ZOOM = 0.24;
-const MAX_ZOOM = 1.9;
+const MAX_ZOOM = 3.2;
 
 const TIER_LABELS: Record<ZoomTier, string> = {
   macro: 'Vista general',
@@ -439,7 +439,7 @@ export function TreeCanvas({
 
   const isNodeHighlighted = (node: LayoutNode): boolean => {
     if (normalizedSearch) {
-      const haystack = `${node.person.firstName} ${node.person.lastName} ${node.person.birthPlace || ''}`.toLowerCase();
+      const haystack = `${node.person.firstName} ${node.person.lastName} ${node.person.secondLastName || ''} ${node.person.birthPlace || ''}`.toLowerCase();
       return haystack.includes(normalizedSearch);
     }
     if (highlightMode === 'all') return true;
@@ -513,15 +513,15 @@ export function TreeCanvas({
         style={{ background: 'var(--bg-vignette)' }}
       />
 
-      {/* Transformed Tree World */}
+      {/* Transformed Tree World (2D transform without will-change-transform keeps text & vectors crisp at high zoom) */}
       <div
         style={{
           width: layout.width,
           height: layout.height,
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           transformOrigin: '0 0',
         }}
-        className="absolute top-0 left-0 will-change-transform"
+        className="absolute top-0 left-0"
       >
         {/* Generation Row Labels (left column, bottom-to-top) */}
         {tier !== 'macro' &&

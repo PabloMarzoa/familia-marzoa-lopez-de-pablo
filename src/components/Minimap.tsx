@@ -96,13 +96,15 @@ export function Minimap({
           const isSelected = node.personId === selectedPersonId;
           const fill = isSelected
             ? 'var(--border-selected)'
-            : node.branch === 'unlinked'
-              ? 'var(--text-faint)'
-              : node.branch === 'root' && node.generation === 0
-                ? 'var(--macro-root-bg)'
-                : node.person.status === 'proposed'
-                  ? 'var(--edge-proposed)'
-                  : 'var(--edge-confirmed)';
+            : node.person.cardColor
+              ? `var(--card-${node.person.cardColor}-macro-bg)`
+              : node.branch === 'unlinked'
+                ? 'var(--text-faint)'
+                : node.branch === 'root' && node.generation === 0
+                  ? 'var(--macro-root-bg)'
+                  : node.person.status === 'proposed'
+                    ? 'var(--edge-proposed)'
+                    : 'var(--edge-confirmed)';
           return (
             <rect
               key={node.nodeKey}

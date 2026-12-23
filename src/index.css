@@ -61,6 +61,37 @@
     /* Scrollbar */
     --scroll-thumb: rgba(130, 165, 210, 0.3);
     --scroll-thumb-hover: rgba(224, 198, 150, 0.5);
+
+    /* Custom serious heritage card colors (Dark mode) */
+    --card-green-bg: #172b23;
+    --card-green-border: #487863;
+    --card-green-macro-bg: #366350;
+    --card-green-macro-border: #6ba18a;
+
+    --card-burgundy-bg: #2c181f;
+    --card-burgundy-border: #82495a;
+    --card-burgundy-macro-bg: #6e3144;
+    --card-burgundy-macro-border: #a86277;
+
+    --card-blue-bg: #172433;
+    --card-blue-border: #486c91;
+    --card-blue-macro-bg: #305275;
+    --card-blue-macro-border: #658fb8;
+
+    --card-amber-bg: #2b2316;
+    --card-amber-border: #8f703d;
+    --card-amber-macro-bg: #7d5d2b;
+    --card-amber-macro-border: #b89151;
+
+    --card-plum-bg: #241c2e;
+    --card-plum-border: #6f5587;
+    --card-plum-macro-bg: #553d6e;
+    --card-plum-macro-border: #8e72ab;
+
+    --card-slate-bg: #1f2428;
+    --card-slate-border: #5a6670;
+    --card-slate-macro-bg: #454f57;
+    --card-slate-macro-border: #7a8791;
   }
 
   /* Antique Papyrus / Parchment Light Theme */
@@ -129,6 +160,37 @@
     /* Scrollbar */
     --scroll-thumb: rgba(138, 110, 72, 0.3);
     --scroll-thumb-hover: rgba(124, 88, 40, 0.55);
+
+    /* Custom serious heritage card colors (Light Papyrus mode) */
+    --card-green-bg: #ebf2ec;
+    --card-green-border: #628770;
+    --card-green-macro-bg: #4d785e;
+    --card-green-macro-border: #355743;
+
+    --card-burgundy-bg: #f6ebed;
+    --card-burgundy-border: #995a6a;
+    --card-burgundy-macro-bg: #874154;
+    --card-burgundy-macro-border: #612a39;
+
+    --card-blue-bg: #ebf0f6;
+    --card-blue-border: #597b9c;
+    --card-blue-macro-bg: #45688a;
+    --card-blue-macro-border: #2e4a66;
+
+    --card-amber-bg: #f6edd9;
+    --card-amber-border: #a37d3d;
+    --card-amber-macro-bg: #9c7232;
+    --card-amber-macro-border: #704f1e;
+
+    --card-plum-bg: #f1ebf6;
+    --card-plum-border: #7b6094;
+    --card-plum-macro-bg: #694e82;
+    --card-plum-macro-border: #4a345e;
+
+    --card-slate-bg: #eeede8;
+    --card-slate-border: #757c82;
+    --card-slate-macro-bg: #5f676e;
+    --card-slate-macro-border: #43494f;
   }
 
   html,

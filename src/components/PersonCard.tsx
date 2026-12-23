@@ -1,13 +1,14 @@
 import { FileText, Infinity as InfinityIcon, MapPin, Minus, Plus, StickyNote } from 'lucide-react';
 import type { LayoutMode, LayoutNode, ZoomTier } from '../utils/treeLayout';
 import {
+  extractYear,
   formatFullLifespan,
-  formatLifespan,
   getFullName,
   getInitials,
   splitSurnames,
 } from '../utils/treeLayout';
 import { PersonAvatar } from './PersonAvatar';
+import { PersonFullName } from './PersonFullName';
 import { TombstoneIcon } from './TombstoneIcon';
 
 interface PersonCardProps {
@@ -40,7 +41,8 @@ export function PersonCard({
   const fullName = getFullName(person);
   const [firstSurname, secondSurname] = splitSurnames(person);
   const initials = getInitials(person);
-  const lifespan = formatLifespan(person);
+  const birthDisplay = extractYear(person.birthDate);
+  const deathDisplay = extractYear(person.deathDate);
   const fullLifespan = formatFullLifespan(person);
   const birthPlace = (person.birthPlace || '').trim();
   const deathPlace = (person.deathPlace || '').trim();
@@ -63,23 +65,28 @@ export function PersonCard({
     }
   };
 
-  // Tier 1: Macro Overview (<= 35% zoom) -> solid color-coded blocks
+  // Tier 1: Macro Overview (<= 35% zoom) -> solid color-coded blocks with initials
   if (tier === 'macro') {
+    const customColor = person.cardColor || null;
     const macroStyle: React.CSSProperties = {
       left: node.x,
       top: node.y,
       width: node.width,
       height: node.height,
-      backgroundColor: isRoot
-        ? 'var(--macro-root-bg)'
-        : isProposed
-          ? 'var(--macro-proposed-bg)'
-          : 'var(--macro-confirmed-bg)',
-      borderColor: isRoot
-        ? 'var(--macro-root-border)'
-        : isProposed
-          ? 'var(--macro-proposed-border)'
-          : 'var(--macro-confirmed-border)',
+      backgroundColor: customColor
+        ? `var(--card-${customColor}-macro-bg)`
+        : isRoot
+          ? 'var(--macro-root-bg)'
+          : isProposed
+            ? 'var(--macro-proposed-bg)'
+            : 'var(--macro-confirmed-bg)',
+      borderColor: customColor
+        ? `var(--card-${customColor}-macro-border)`
+        : isRoot
+          ? 'var(--macro-root-border)'
+          : isProposed
+            ? 'var(--macro-proposed-border)'
+            : 'var(--macro-confirmed-border)',
     };
 
     return (
@@ -114,6 +121,14 @@ export function PersonCard({
     );
   }
 
+  const customColor = person.cardColor || null;
+  const customCardInlineStyle: React.CSSProperties = customColor
+    ? {
+        backgroundColor: `var(--card-${customColor}-bg)`,
+        borderColor: isSelected ? 'var(--border-selected)' : `var(--card-${customColor}-border)`,
+      }
+    : {};
+
   const baseCardStyle = isSelected
     ? 'bg-[var(--bg-card-selected)] border-2 border-[var(--border-selected)] heritage-card-root'
     : isRoot
@@ -141,6 +156,7 @@ export function PersonCard({
         top: node.y,
         width: node.width,
         height: node.height,
+        ...customCardInlineStyle,
       }}
       className={`group absolute rounded-[10px] transition-all duration-150 cursor-pointer select-none flex items-center justify-center ${
         isCompactPortrait ? 'px-2.5 pt-4 pb-2.5' : 'px-3.5 pt-4 pb-3'
@@ -199,16 +215,16 @@ export function PersonCard({
         <div className="w-full text-center px-1">
           <div
             className={`font-heritage font-medium tracking-wide text-[var(--text-primary)] leading-tight truncate ${
-              isCompactPortrait ? 'text-[18px]' : 'text-[21px]'
-            }`}
+              person.firstSurnameItalic ? 'italic' : ''
+            } ${isCompactPortrait ? 'text-[18px]' : 'text-[21px]'}`}
           >
             {firstSurname}
           </div>
           {secondSurname && (
             <div
               className={`font-heritage font-normal tracking-wide text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
-                isCompactPortrait ? 'text-[15.5px]' : 'text-[18px]'
-              }`}
+                person.secondSurnameItalic ? 'italic' : ''
+              } ${isCompactPortrait ? 'text-[15.5px]' : 'text-[18px]'}`}
             >
               {secondSurname}
             </div>
@@ -224,7 +240,7 @@ export function PersonCard({
               isCompactPortrait ? 'text-[15px]' : 'text-[18px]'
             }`}
           >
-            {fullName}
+            <PersonFullName person={person} />
           </div>
         </div>
       )}
@@ -232,18 +248,32 @@ export function PersonCard({
       {/* Tier 4 (Standard) & Tier 5 (Close-Up Detail) */}
       {(tier === 'standard' || tier === 'detail') && isCompactPortrait && (
         <div className="w-full flex flex-col items-center text-center min-w-0">
-          <PersonAvatar person={person} size="sm" />
+          <PersonAvatar person={person} size="card-sm" />
           <div className="font-heritage text-[15.5px] leading-tight font-medium text-[var(--text-primary)] line-clamp-2 mt-1.5 w-full">
-            {fullName}
+            <PersonFullName person={person} />
           </div>
-          {lifespan && (
-            <div
-              title={fullLifespan}
-              className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate w-full"
-            >
-              {lifespan}
-            </div>
-          )}
+          <div
+            title={fullLifespan || 'Nacimiento: Año'}
+            className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate w-full"
+          >
+            {birthDisplay ? (
+              deathDisplay ? (
+                `${birthDisplay} – ${deathDisplay}`
+              ) : (
+                `n. ${birthDisplay}`
+              )
+            ) : deathDisplay ? (
+              <>
+                <span className="text-[#d45555] font-medium">Año</span>
+                {` – ${deathDisplay}`}
+              </>
+            ) : (
+              <>
+                {'n. '}
+                <span className="text-[#d45555] font-medium">Año</span>
+              </>
+            )}
+          </div>
           {tier === 'detail' && birthPlace && (
             <div
               title={`Nacimiento: ${birthPlace}`}
@@ -285,19 +315,33 @@ export function PersonCard({
 
       {(tier === 'standard' || tier === 'detail') && !isCompactPortrait && (
         <div className="w-full flex flex-col items-center text-center min-w-0">
-          <PersonAvatar person={person} size="md" />
+          <PersonAvatar person={person} size="card-lg" />
           <div className="font-heritage text-[17.5px] leading-tight font-medium text-[var(--text-primary)] line-clamp-2 mt-2 w-full">
-            {fullName}
+            <PersonFullName person={person} />
           </div>
 
-          {lifespan && (
-            <div
-              title={fullLifespan}
-              className="text-[13.5px] text-[var(--text-muted)] mt-0.5 truncate w-full"
-            >
-              {lifespan}
-            </div>
-          )}
+          <div
+            title={fullLifespan || 'Nacimiento: Año'}
+            className="text-[13.5px] text-[var(--text-muted)] mt-0.5 truncate w-full"
+          >
+            {birthDisplay ? (
+              deathDisplay ? (
+                `${birthDisplay} – ${deathDisplay}`
+              ) : (
+                `n. ${birthDisplay}`
+              )
+            ) : deathDisplay ? (
+              <>
+                <span className="text-[#d45555] font-medium">Año</span>
+                {` – ${deathDisplay}`}
+              </>
+            ) : (
+              <>
+                {'n. '}
+                <span className="text-[#d45555] font-medium">Año</span>
+              </>
+            )}
+          </div>
 
           {((tier === 'standard' && generation <= 1) || tier === 'detail') && birthPlace && (
             <div

@@ -32,10 +32,10 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
   if (mode === 'mobile') {
     return {
       mode,
-      cardWidth: 170,
-      cardHeight: 180,
-      hGap: 16,
-      vGap: 62,
+      cardWidth: 178,
+      cardHeight: 206,
+      hGap: 32,
+      vGap: 64,
       labelGutter: 104,
       canvasPadding: 36,
     };
@@ -43,28 +43,28 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
   if (mode === 'tablet') {
     return {
       mode,
-      cardWidth: 204,
-      cardHeight: 176,
-      hGap: 22,
-      vGap: 70,
+      cardWidth: 208,
+      cardHeight: 202,
+      hGap: 40,
+      vGap: 72,
       labelGutter: 218,
       canvasPadding: 56,
     };
   }
   return {
     mode,
-    cardWidth: 236,
-    cardHeight: 196,
-    hGap: 26,
-    vGap: 76,
+    cardWidth: 244,
+    cardHeight: 238,
+    hGap: 48,
+    vGap: 78,
     labelGutter: 238,
     canvasPadding: 90,
   };
 }
 
-export const CARD_WIDTH = 236;
-export const CARD_HEIGHT = 196;
-export const H_GAP = 28;
+export const CARD_WIDTH = 244;
+export const CARD_HEIGHT = 238;
+export const H_GAP = 48;
 export const V_GAP = 78;
 export const LABEL_GUTTER = 248;
 export const CANVAS_PADDING = 90;
@@ -310,7 +310,10 @@ export function formatFullLifespan(person: Person): string {
 }
 
 export function getFullName(person: Person): string {
-  return [person.firstName, person.lastName].filter(Boolean).join(' ').trim() || 'Sin nombre';
+  return (
+    [person.firstName, person.lastName, person.secondLastName].filter(Boolean).join(' ').trim() ||
+    'Sin nombre'
+  );
 }
 
 const SURNAME_PARTICLES = new Set([
@@ -333,12 +336,18 @@ const SURNAME_PARTICLES = new Set([
 ]);
 
 export function splitSurnames(person: Person): [string, string] {
-  const last = (person.lastName || '').trim();
-  if (!last) {
+  const firstLast = (person.lastName || '').trim();
+  const secondLast = (person.secondLastName || '').trim();
+
+  if (secondLast) {
+    return [firstLast, secondLast];
+  }
+
+  if (!firstLast) {
     return [(person.firstName || 'Sin apellido').trim(), ''];
   }
 
-  const tokens = last.split(/\s+/);
+  const tokens = firstLast.split(/\s+/);
   if (tokens.length === 1) {
     return [tokens[0], ''];
   }
@@ -362,7 +371,7 @@ export function splitSurnames(person: Person): [string, string] {
   }
 
   if (chunks.length <= 1) {
-    return [chunks[0] || last, ''];
+    return [chunks[0] || firstLast, ''];
   }
   if (chunks.length === 2) {
     return [chunks[0], chunks[1]];
@@ -655,8 +664,8 @@ export function buildBottomUpLayout(
 ): TreeLayoutResult {
   const metrics = getLayoutMetrics(mode);
   const { cardWidth, cardHeight, hGap, vGap, labelGutter, canvasPadding } = metrics;
-  const groupGap = Math.round(hGap * 1.85);
-  const coupleGap = Math.max(12, Math.round(hGap * 0.6));
+  const groupGap = Math.round(hGap * 1.65);
+  const coupleGap = Math.round(hGap * 0.5);
 
   const rootPerson = data.people[data.rootPersonId];
   if (!rootPerson) {
@@ -867,46 +876,7 @@ export function buildBottomUpLayout(
       ];
     }
 
-    // Check if this node's parent couple (father + mother) should drop onto a dedicated
-    // stepped sub-tier together so siblings never push a married couple far apart!
-    const primaryParentNodes = parents.filter((p) => !p.isSpouseNode);
-    let steppedCoupleWidth = 0;
-    if (primaryParentNodes.length === 2) {
-      const [fNode, mNode] = primaryParentNodes;
-      const fIdxInRow = fNode.rowEntries.findIndex((e) => e.isPrimary);
-      const mIdxInRow = mNode.rowEntries.findIndex((e) => e.isPrimary);
-      const fHasSibs = fNode.rowEntries.length > 1;
-      const mHasSibs = mNode.rowEntries.length > 1;
-      const separatedBySiblings =
-        (fHasSibs && fIdxInRow < fNode.rowEntries.length - 1) ||
-        (mHasSibs && mIdxInRow > 0);
-      const primaryWithSibs =
-        (fHasSibs && Boolean(fNode.person.isPrimaryChild)) ||
-        (mHasSibs && Boolean(mNode.person.isPrimaryChild));
-
-      if (separatedBySiblings || primaryWithSibs) {
-        for (const p of parents) {
-          p.steppedPrimary = true;
-          p.rowEntries = p.rowEntries.filter((e) => !e.isPrimary);
-          p.groupWidth = computeRowWidth(p.rowEntries, cardWidth, hGap, groupGap, coupleGap);
-          // Recompute subtreeWidth cleanly with updated sibling-only upper row
-          const upperW =
-            p.parents.length > 0
-              ? p.parents.filter((gp) => gp.parents.length > 0).length <= 1
-                ? Math.max(
-                    p.parents.reduce((s, gp) => s + gp.groupWidth, 0) +
-                      Math.max(0, p.parents.length - 1) * coupleGap,
-                    p.parents.find((gp) => gp.parents.length > 0)?.subtreeWidth || 0
-                  )
-                : p.parents.reduce((s, gp) => s + gp.subtreeWidth, 0) +
-                  Math.max(0, p.parents.length - 1) * hGap
-              : 0;
-          p.subtreeWidth = Math.max(p.groupWidth, upperW, p.isSpouseNode ? 0 : cardWidth);
-        }
-        steppedCoupleWidth =
-          parents.length * cardWidth + Math.max(0, parents.length - 1) * coupleGap;
-      }
-    }
+    const steppedCoupleWidth = 0;
 
     for (const entry of rowEntries) {
       personOccurrences.set(entry.person.id, (personOccurrences.get(entry.person.id) || 0) + 1);

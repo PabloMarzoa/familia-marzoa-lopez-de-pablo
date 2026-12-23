@@ -3,7 +3,7 @@ import { getFilePreviewUrl } from '../api/client';
 
 interface PersonAvatarProps {
   person: Person;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'card-sm' | 'card-lg' | 'lg';
 }
 
 export function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
@@ -13,10 +13,14 @@ export function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
 
   const sizeClass =
     size === 'sm'
-      ? 'h-9 w-9'
-      : size === 'lg'
-        ? 'h-16 w-16'
-        : 'h-11 w-11';
+      ? 'h-10 w-10'
+      : size === 'card-sm'
+        ? 'h-14 w-14'
+        : size === 'card-lg'
+          ? 'h-20 w-20'
+          : size === 'lg'
+            ? 'h-20 w-20'
+            : 'h-12 w-12';
 
   const bgClass =
     person.gender === 'female'

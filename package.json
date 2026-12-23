@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:server": "HOST=127.0.0.1 PORT=9100 DATA_DIR=./data node server.js",
+    "dev:server": "HOST=127.0.0.1 PORT=9100 DATA_DIR=./data node --watch server.js",
     "build": "tsc --noEmit && vite build",
     "server": "node server.js",
     "preview": "vite preview"

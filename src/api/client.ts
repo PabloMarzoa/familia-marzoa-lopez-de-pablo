@@ -47,6 +47,9 @@ export async function updateTreeSettings(payload: {
 export async function createPerson(payload: {
   firstName: string;
   lastName: string;
+  secondLastName?: string;
+  firstSurnameItalic?: boolean;
+  secondSurnameItalic?: boolean;
   gender: Person['gender'];
   status?: Person['status'];
   birthDate?: string;
@@ -90,6 +93,9 @@ export async function updatePerson(
       Person,
       | 'firstName'
       | 'lastName'
+      | 'secondLastName'
+      | 'firstSurnameItalic'
+      | 'secondSurnameItalic'
       | 'gender'
       | 'status'
       | 'birthDate'
@@ -102,6 +108,7 @@ export async function updatePerson(
       | 'motherId'
       | 'spouseIds'
       | 'isPrimaryChild'
+      | 'cardColor'
       | 'photoDocumentId'
     >
   >
