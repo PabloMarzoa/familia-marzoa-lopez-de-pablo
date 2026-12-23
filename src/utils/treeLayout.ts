@@ -962,10 +962,20 @@ export function buildBottomUpLayout(
       // sits directly centered beneath upperCenterX
       const minRowLeft = slotLeft;
       const maxRowLeft = slotLeft + slotWidth - coupleRowW;
-      let rowLeft = Math.max(
-        minRowLeft,
-        Math.min(maxRowLeft, upperCenterX - anchorOffsetInCoupleRow)
-      );
+      const desiredRowLeft = upperCenterX - anchorOffsetInCoupleRow;
+      let rowLeft = Math.max(minRowLeft, Math.min(maxRowLeft, desiredRowLeft));
+
+      // If clamping against the left/right edge of the slot shifted the couple row away from
+      // upperCenterX, shift the upper ancestors by the same delta so they stay centered right above!
+      if (parentsWithUpper.length === 1) {
+        const actualAnchorX = rowLeft + anchorOffsetInCoupleRow;
+        const delta = actualAnchorX - upperCenterX;
+        if (Math.abs(delta) > 0.5) {
+          for (const gp of parentsWithUpper[0].parents) {
+            shiftSubtreeX(gp, delta);
+          }
+        }
+      }
 
       for (const p of node.parents) {
         p.groupLeftX = rowLeft;
