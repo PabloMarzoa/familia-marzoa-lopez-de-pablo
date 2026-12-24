@@ -34,8 +34,8 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
       mode,
       cardWidth: 178,
       cardHeight: 206,
-      hGap: 32,
-      vGap: 64,
+      hGap: 56,
+      vGap: 128,
       labelGutter: 104,
       canvasPadding: 36,
     };
@@ -45,8 +45,8 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
       mode,
       cardWidth: 208,
       cardHeight: 202,
-      hGap: 40,
-      vGap: 72,
+      hGap: 76,
+      vGap: 144,
       labelGutter: 218,
       canvasPadding: 56,
     };
@@ -55,8 +55,8 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
     mode,
     cardWidth: 244,
     cardHeight: 238,
-    hGap: 48,
-    vGap: 78,
+    hGap: 96,
+    vGap: 156,
     labelGutter: 238,
     canvasPadding: 90,
   };
@@ -64,8 +64,8 @@ export function getLayoutMetrics(mode: LayoutMode): LayoutMetrics {
 
 export const CARD_WIDTH = 244;
 export const CARD_HEIGHT = 238;
-export const H_GAP = 48;
-export const V_GAP = 78;
+export const H_GAP = 96;
+export const V_GAP = 156;
 export const LABEL_GUTTER = 248;
 export const CANVAS_PADDING = 90;
 
@@ -836,8 +836,8 @@ export function buildBottomUpLayout(
 ): TreeLayoutResult {
   const metrics = getLayoutMetrics(mode);
   const { cardWidth, cardHeight, hGap, vGap, labelGutter, canvasPadding } = metrics;
-  const groupGap = Math.round(hGap * 1.65);
-  const coupleGap = Math.round(hGap * 0.5);
+  const groupGap = Math.round(hGap * 1.9);
+  const coupleGap = mode === 'mobile' ? 14 : mode === 'tablet' ? 18 : 22;
   const staggerYOffset = cardHeight + Math.round(vGap * 0.3);
 
   const rootPerson = data.people[data.rootPersonId];
@@ -1192,7 +1192,7 @@ export function buildBottomUpLayout(
         const activeParentSubtrees = parents.filter((p) => p.subtreeWidth > 0);
         const combinedSubtrees =
           activeParentSubtrees.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-          Math.max(0, activeParentSubtrees.length - 1) * hGap;
+          Math.max(0, activeParentSubtrees.length - 1) * groupGap;
         parentsWidth = Math.max(combinedSubtrees, steppedCoupleWidth);
       }
     }
@@ -1381,7 +1381,7 @@ export function buildBottomUpLayout(
     const activeParentSubtrees = node.parents.filter((p) => p.subtreeWidth > 0);
     const combinedParentsW =
       activeParentSubtrees.reduce((sum, p) => sum + p.subtreeWidth, 0) +
-      Math.max(0, activeParentSubtrees.length - 1) * hGap;
+      Math.max(0, activeParentSubtrees.length - 1) * groupGap;
     let cursor = slotLeft + (slotWidth - combinedParentsW) / 2;
     const slots: Array<{ node: InternalTreeNode; left: number; right: number }> = [];
 
@@ -1395,7 +1395,7 @@ export function buildBottomUpLayout(
       const pSlotRight = cursor + p.subtreeWidth;
       assignX(p, pSlotLeft);
       slots.push({ node: p, left: pSlotLeft, right: pSlotRight });
-      cursor = pSlotRight + hGap;
+      cursor = pSlotRight + groupGap;
     }
 
     const primaryParentIndices = slots
@@ -1419,7 +1419,7 @@ export function buildBottomUpLayout(
       for (const [g, fRight] of fRightC) {
         const mLeft = mLeftC.get(g);
         if (mLeft !== undefined) {
-          const minGap = g === fSlot.node.generation && !hasSteppedParents ? coupleGap : hGap;
+          const minGap = g === fSlot.node.generation && !hasSteppedParents ? coupleGap : groupGap;
           maxShiftRight = Math.min(maxShiftRight, mLeft - minGap - fRight);
         }
       }
