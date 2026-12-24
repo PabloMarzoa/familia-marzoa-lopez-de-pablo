@@ -162,35 +162,35 @@
     --scroll-thumb-hover: rgba(124, 88, 40, 0.55);
 
     /* Custom serious heritage card colors (Light Papyrus mode) */
-    --card-green-bg: #ebf2ec;
-    --card-green-border: #628770;
-    --card-green-macro-bg: #4d785e;
-    --card-green-macro-border: #355743;
+    --card-green-bg: #bfd4c4;
+    --card-green-border: #3d634c;
+    --card-green-macro-bg: #365e46;
+    --card-green-macro-border: #223d2d;
 
-    --card-burgundy-bg: #f6ebed;
-    --card-burgundy-border: #995a6a;
-    --card-burgundy-macro-bg: #874154;
-    --card-burgundy-macro-border: #612a39;
+    --card-burgundy-bg: #debcc4;
+    --card-burgundy-border: #783848;
+    --card-burgundy-macro-bg: #6e2c3e;
+    --card-burgundy-macro-border: #4a1b28;
 
-    --card-blue-bg: #ebf0f6;
-    --card-blue-border: #597b9c;
-    --card-blue-macro-bg: #45688a;
-    --card-blue-macro-border: #2e4a66;
+    --card-blue-bg: #becede;
+    --card-blue-border: #385a7a;
+    --card-blue-macro-bg: #315170;
+    --card-blue-macro-border: #1f374f;
 
-    --card-amber-bg: #f6edd9;
-    --card-amber-border: #a37d3d;
-    --card-amber-macro-bg: #9c7232;
-    --card-amber-macro-border: #704f1e;
+    --card-amber-bg: #e0cb9f;
+    --card-amber-border: #825e24;
+    --card-amber-macro-bg: #805a1f;
+    --card-amber-macro-border: #573c12;
 
-    --card-plum-bg: #f1ebf6;
-    --card-plum-border: #7b6094;
-    --card-plum-macro-bg: #694e82;
-    --card-plum-macro-border: #4a345e;
+    --card-plum-bg: #cfc0dc;
+    --card-plum-border: #5c4275;
+    --card-plum-macro-bg: #52396b;
+    --card-plum-macro-border: #37234a;
 
-    --card-slate-bg: #eeede8;
-    --card-slate-border: #757c82;
-    --card-slate-macro-bg: #5f676e;
-    --card-slate-macro-border: #43494f;
+    --card-slate-bg: #c7c9c6;
+    --card-slate-border: #535b61;
+    --card-slate-macro-bg: #4a5259;
+    --card-slate-macro-border: #31373d;
   }
 
   html,

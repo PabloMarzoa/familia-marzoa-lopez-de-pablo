@@ -48,7 +48,10 @@ export interface Person {
   status: LinkStatus;
   fatherId?: string | null;
   motherId?: string | null;
+  fatherLinkProposed?: boolean;
+  motherLinkProposed?: boolean;
   spouseIds: string[];
+  proposedSpouseIds?: string[];
   siblingIds?: string[];
   isPrimaryChild?: boolean;
   isPrimaryCouple?: boolean;

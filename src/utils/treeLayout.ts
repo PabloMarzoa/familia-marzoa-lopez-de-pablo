@@ -93,6 +93,9 @@ export interface LayoutEdge {
   id: string;
   fromNodeKey: string; // child (lower)
   toNodeKey: string; // parent or union (upper)
+  childPersonId: string;
+  linkType: 'father' | 'mother' | 'both';
+  linkProposed: boolean;
   fromX: number;
   fromY: number;
   toX: number;
@@ -115,6 +118,7 @@ export interface SpouseEdge {
   unionY: number;
   cardBottomY: number;
   style: 'direct' | 'bracket';
+  linkProposed: boolean;
   proposed: boolean;
   branch: Exclude<TreeBranch, 'unlinked'>;
 }
@@ -825,6 +829,23 @@ function collectAllConnectedPersonIds(data: FamilyTreeData, maxDepth: number): S
   }
 
   walk(rootPerson, 0, new Set(), true);
+
+  // Include collateral descendants (and their spouses) of anyone already connected in the main tree
+  let addedDescendant = true;
+  while (addedDescendant) {
+    addedDescendant = false;
+    for (const p of Object.values(data.people)) {
+      if (connected.has(p.id)) continue;
+      if ((p.fatherId && connected.has(p.fatherId)) || (p.motherId && connected.has(p.motherId))) {
+        connected.add(p.id);
+        addedDescendant = true;
+        for (const sp of getSpouses(data, p)) {
+          connected.add(sp.id);
+        }
+      }
+    }
+  }
+
   return connected;
 }
 
@@ -874,6 +895,68 @@ export function buildBottomUpLayout(
     )
     .sort(compareByBirthDateAsc);
 
+  // Pre-scan core ancestor/spouse IDs per generation (without non-primary siblings)
+  // so pedigree-collapse siblings (e.g. a sibling of one parent who is married to the other parent's branch)
+  // are never duplicated on the same generation row.
+  const coreIdsByGen = new Map<number, Set<string>>();
+  const addCoreId = (gen: number, id: string) => {
+    let set = coreIdsByGen.get(gen);
+    if (!set) {
+      set = new Set<string>();
+      coreIdsByGen.set(gen, set);
+    }
+    set.add(id);
+  };
+  const scanCore = (
+    person: Person,
+    generation: number,
+    pathKey: string,
+    ancestorsInPath: Set<string>
+  ) => {
+    addCoreId(generation, person.id);
+    if (generation === 0) {
+      for (const sp of getSpouses(data, person)) addCoreId(0, sp.id);
+    }
+    if (collapsedKeys.has(pathKey) || generation >= maxDepth) return;
+    const nextAncestors = new Set(ancestorsInPath);
+    nextAncestors.add(person.id);
+    const added = new Set<string>();
+    const f = person.fatherId ? data.people[person.fatherId] : undefined;
+    const m = person.motherId ? data.people[person.motherId] : undefined;
+
+    if (f && !nextAncestors.has(f.id)) {
+      added.add(f.id);
+      scanCore(f, generation + 1, `${pathKey}.F`, nextAncestors);
+      for (const sp of getSpouses(data, f)) {
+        if (sp.id !== m?.id && !nextAncestors.has(sp.id) && !added.has(sp.id)) {
+          added.add(sp.id);
+          if (!sp.fatherId && !sp.motherId) {
+            addCoreId(generation + 1, sp.id);
+          } else {
+            scanCore(sp, generation + 1, `${pathKey}.FS.${sp.id}`, nextAncestors);
+          }
+        }
+      }
+    }
+    if (m && !nextAncestors.has(m.id) && !added.has(m.id)) {
+      added.add(m.id);
+      scanCore(m, generation + 1, `${pathKey}.M`, nextAncestors);
+      for (const sp of getSpouses(data, m)) {
+        if (sp.id !== f?.id && !nextAncestors.has(sp.id) && !added.has(sp.id)) {
+          added.add(sp.id);
+          if (!sp.fatherId && !sp.motherId) {
+            addCoreId(generation + 1, sp.id);
+          } else {
+            scanCore(sp, generation + 1, `${pathKey}.MS.${sp.id}`, nextAncestors);
+          }
+        }
+      }
+    }
+  };
+  scanCore(rootPerson, 0, 'root', new Set());
+
+  const placedSiblingsByGen = new Map<number, Set<string>>();
+
   function buildSubtree(
     person: Person,
     generation: number,
@@ -885,6 +968,7 @@ export function buildBottomUpLayout(
       isSpouseNode?: boolean;
       pinEdge?: 'left' | 'right';
       embeddedExtraSpouses?: Person[];
+      embeddedSpousesSide?: 'left' | 'right';
     } = { includeSiblings: true }
   ): InternalTreeNode {
     if (generation > maxGen) maxGen = generation;
@@ -907,59 +991,75 @@ export function buildBottomUpLayout(
 
       const fatherBranch = generation === 0 ? 'paternal' : branch;
       const motherBranch = generation === 0 ? 'maternal' : branch;
-      const isPrimaryCouplePair = Boolean(
-        father && mother && (father.isPrimaryCouple || mother.isPrimaryCouple)
-      );
+      const hasFather = Boolean(father && !nextAncestors.has(father.id));
+      const hasMother = Boolean(mother && !nextAncestors.has(mother.id));
 
-      // Father's other spouses (e.g., grandfather's 2nd wife) placed on the LEFT of father
-      if (father && !nextAncestors.has(father.id)) {
+      // Father and his extra spouses: always keep every married couple directly adjacent
+      if (hasFather && father) {
         const fatherExtraSpouses = getSpouses(data, father).filter(
           (sp) => sp.id !== mother?.id && !nextAncestors.has(sp.id) && !addedParentIds.has(sp.id)
         );
         const embeddedFatherSpouses: Person[] = [];
         const separateFatherSpouses: Person[] = [];
         for (const sp of fatherExtraSpouses) {
-          // When father is pinned to the right edge of his siblings (Matrimonio principal),
-          // keep parentless extra spouses glued right beside father (e.g. [siblings...] [Carmen Victoria] ══ [Antonio])
-          if (isPrimaryCouplePair && !sp.fatherId && !sp.motherId) {
+          // Keep parentless extra spouses glued right beside father inside father's row
+          if (!sp.fatherId && !sp.motherId) {
             addedParentIds.add(sp.id);
             embeddedFatherSpouses.push(sp);
-            parentCouples.push([sp.id, father.id]);
+            parentCouples.push(hasMother ? [sp.id, father.id] : [father.id, sp.id]);
           } else {
             separateFatherSpouses.push(sp);
           }
         }
 
-        // Place separate extra spouses from left to right, closest to father last
-        for (const sp of [...separateFatherSpouses].reverse()) {
-          addedParentIds.add(sp.id);
-          parents.push(
-            buildSubtree(sp, generation + 1, `${pathKey}.FS.${sp.id}`, fatherBranch, nextAncestors, {
-              includeSiblings: false,
-              isSpouseNode: true,
-            })
-          );
-          parentCouples.push([sp.id, father.id]);
+        if (hasMother) {
+          // Mother sits on father's right -> separate extra spouses go on father's left
+          for (const sp of [...separateFatherSpouses].reverse()) {
+            addedParentIds.add(sp.id);
+            parents.push(
+              buildSubtree(sp, generation + 1, `${pathKey}.FS.${sp.id}`, fatherBranch, nextAncestors, {
+                includeSiblings: false,
+                isSpouseNode: true,
+              })
+            );
+            parentCouples.push([sp.id, father.id]);
+          }
         }
 
+        const shouldPinFatherRight = hasMother || fatherExtraSpouses.length > 0;
         addedParentIds.add(father.id);
         parents.push(
           buildSubtree(father, generation + 1, `${pathKey}.F`, fatherBranch, nextAncestors, {
             includeSiblings: true,
-            pinEdge: isPrimaryCouplePair ? 'right' : undefined,
+            pinEdge: shouldPinFatherRight ? 'right' : undefined,
             embeddedExtraSpouses: embeddedFatherSpouses,
+            embeddedSpousesSide: hasMother ? 'left' : 'right',
           })
         );
+
+        if (!hasMother) {
+          // No mother -> place separate extra spouses directly to the RIGHT of father (adjacent to pinned right edge)
+          for (const sp of separateFatherSpouses) {
+            addedParentIds.add(sp.id);
+            parents.push(
+              buildSubtree(sp, generation + 1, `${pathKey}.FS.${sp.id}`, fatherBranch, nextAncestors, {
+                includeSiblings: false,
+                isSpouseNode: true,
+              })
+            );
+            parentCouples.push([father.id, sp.id]);
+          }
+        }
       }
 
-      if (mother && !nextAncestors.has(mother.id) && !addedParentIds.has(mother.id)) {
+      if (hasMother && mother && !addedParentIds.has(mother.id)) {
         const motherExtraSpouses = getSpouses(data, mother).filter(
           (sp) => sp.id !== father?.id && !nextAncestors.has(sp.id) && !addedParentIds.has(sp.id)
         );
         const embeddedMotherSpouses: Person[] = [];
         const separateMotherSpouses: Person[] = [];
         for (const sp of motherExtraSpouses) {
-          if (isPrimaryCouplePair && !sp.fatherId && !sp.motherId) {
+          if (!sp.fatherId && !sp.motherId) {
             addedParentIds.add(sp.id);
             embeddedMotherSpouses.push(sp);
             parentCouples.push([mother.id, sp.id]);
@@ -968,28 +1068,46 @@ export function buildBottomUpLayout(
           }
         }
 
+        if (!hasFather) {
+          // No father -> place separate extra spouses directly to the LEFT of mother (adjacent to pinned left edge)
+          for (const sp of [...separateMotherSpouses].reverse()) {
+            addedParentIds.add(sp.id);
+            parents.push(
+              buildSubtree(sp, generation + 1, `${pathKey}.MS.${sp.id}`, motherBranch, nextAncestors, {
+                includeSiblings: false,
+                isSpouseNode: true,
+              })
+            );
+            parentCouples.push([sp.id, mother.id]);
+          }
+        }
+
+        const shouldPinMotherLeft = hasFather || motherExtraSpouses.length > 0;
         addedParentIds.add(mother.id);
         parents.push(
           buildSubtree(mother, generation + 1, `${pathKey}.M`, motherBranch, nextAncestors, {
             includeSiblings: true,
-            pinEdge: isPrimaryCouplePair ? 'left' : undefined,
+            pinEdge: shouldPinMotherLeft ? 'left' : undefined,
             embeddedExtraSpouses: embeddedMotherSpouses,
+            embeddedSpousesSide: 'right',
           })
         );
-        if (father && !nextAncestors.has(father.id)) {
+        if (hasFather && father) {
           parentCouples.push([father.id, mother.id]);
         }
 
-        // Mother's other spouses placed on the RIGHT of mother
-        for (const sp of separateMotherSpouses) {
-          addedParentIds.add(sp.id);
-          parents.push(
-            buildSubtree(sp, generation + 1, `${pathKey}.MS.${sp.id}`, motherBranch, nextAncestors, {
-              includeSiblings: false,
-              isSpouseNode: true,
-            })
-          );
-          parentCouples.push([mother.id, sp.id]);
+        if (hasFather) {
+          // Mother's other spouses with parents placed on the RIGHT of mother
+          for (const sp of separateMotherSpouses) {
+            addedParentIds.add(sp.id);
+            parents.push(
+              buildSubtree(sp, generation + 1, `${pathKey}.MS.${sp.id}`, motherBranch, nextAncestors, {
+                includeSiblings: false,
+                isSpouseNode: true,
+              })
+            );
+            parentCouples.push([mother.id, sp.id]);
+          }
         }
       }
     }
@@ -1068,19 +1186,39 @@ export function buildBottomUpLayout(
         rowEntries = [...expandedSibs, ...clusterEntries];
       }
     } else if (options.includeSiblings) {
-      const extraSiblings = getSiblings(data, person);
+      const genCoreIds = coreIdsByGen.get(generation) || new Set<string>();
+      let genPlacedSibs = placedSiblingsByGen.get(generation);
+      if (!genPlacedSibs) {
+        genPlacedSibs = new Set<string>();
+        placedSiblingsByGen.set(generation, genPlacedSibs);
+      }
+
       const embeddedSpouses = options.embeddedExtraSpouses || [];
       const embeddedIds = new Set(embeddedSpouses.map((s) => s.id));
+      const extraSiblings = getSiblings(data, person).filter(
+        (s) => !genCoreIds.has(s.id) && !genPlacedSibs.has(s.id) && !embeddedIds.has(s.id)
+      );
+      for (const s of extraSiblings) genPlacedSibs.add(s.id);
+
+      const excludeFromSpouseExpansion = new Set<string>([
+        person.id,
+        ...embeddedIds,
+        ...genCoreIds,
+        ...genPlacedSibs,
+      ]);
 
       if (options.pinEdge) {
-        // Matrimonio principal: keep other siblings in chronological order, and pin this person
+        // Keep other siblings in chronological order, and pin this person
         // (with any parentless extra spouses right beside them) at the closest inner edge!
         const otherSibs = orderSiblingsByParentSlots(extraSiblings, parentIdsInOrder);
         const expandedOtherSibs = expandEntriesWithSpouses(
           otherSibs,
           data,
-          new Set([person.id, ...embeddedIds])
+          excludeFromSpouseExpansion
         );
+        for (const e of expandedOtherSibs) {
+          if (e.isSpouse) genPlacedSibs.add(e.person.id);
+        }
 
         const primaryEntry: PositionedRowEntry = {
           person,
@@ -1100,8 +1238,13 @@ export function buildBottomUpLayout(
         }));
 
         if (options.pinEdge === 'right') {
-          // Father (left branch): [siblings...] [extraSpouses...] [father]
-          rowEntries = [...expandedOtherSibs, ...[...embeddedEntries].reverse(), primaryEntry];
+          if (options.embeddedSpousesSide === 'right') {
+            // Father without mother: [siblings...] [father] [extraSpouses...]
+            rowEntries = [...expandedOtherSibs, primaryEntry, ...embeddedEntries];
+          } else {
+            // Father with mother: [siblings...] [extraSpouses...] [father]
+            rowEntries = [...expandedOtherSibs, ...[...embeddedEntries].reverse(), primaryEntry];
+          }
         } else {
           // Mother (right branch): [mother] [extraSpouses...] [...siblings]
           rowEntries = [primaryEntry, ...embeddedEntries, ...expandedOtherSibs];
@@ -1113,7 +1256,15 @@ export function buildBottomUpLayout(
           isPrimary: entry.person.id === person.id,
         }));
         // Include spouses of non-primary siblings right beside them (without expanding their families)
-        rowEntries = expandEntriesWithSpouses(baseSibs, data, new Set(), new Set([person.id]));
+        rowEntries = expandEntriesWithSpouses(
+          baseSibs,
+          data,
+          excludeFromSpouseExpansion,
+          new Set([person.id])
+        );
+        for (const e of rowEntries) {
+          if (e.isSpouse) genPlacedSibs.add(e.person.id);
+        }
       }
     } else {
       rowEntries = [
@@ -1493,7 +1644,18 @@ export function buildBottomUpLayout(
     }
 
     if (primaryParentIndices.length === 1) {
-      return slots[primaryParentIndices[0]].node.xCenter;
+      const pIdx = primaryParentIndices[0];
+      for (let i = pIdx - 1; i >= 0; i--) {
+        const rightNeighbor = slots[i + 1].node;
+        slots[i].node.groupLeftX = rightNeighbor.groupLeftX - coupleGap - slots[i].node.groupWidth;
+        updatePrimaryCenter(slots[i].node);
+      }
+      for (let i = pIdx + 1; i < slots.length; i++) {
+        const leftNeighbor = slots[i - 1].node;
+        slots[i].node.groupLeftX = leftNeighbor.groupLeftX + leftNeighbor.groupWidth + coupleGap;
+        updatePrimaryCenter(slots[i].node);
+      }
+      return slots[pIdx].node.xCenter;
     }
     return slotLeft + slotWidth / 2;
   }
@@ -1607,7 +1769,14 @@ export function buildBottomUpLayout(
         n.x + n.width <= rightNode.x + 2
     );
 
-    const proposed = leftNode.person.status === 'proposed' || rightNode.person.status === 'proposed';
+    const linkProposed = Boolean(
+      leftNode.person.proposedSpouseIds?.includes(rightNode.personId) ||
+        rightNode.person.proposedSpouseIds?.includes(leftNode.personId)
+    );
+    const proposed =
+      linkProposed ||
+      leftNode.person.status === 'proposed' ||
+      rightNode.person.status === 'proposed';
     const id = `spouse:${leftNode.nodeKey}<->${rightNode.nodeKey}`;
 
     if (!hasNodeBetween) {
@@ -1627,6 +1796,7 @@ export function buildBottomUpLayout(
         unionY: y,
         cardBottomY: leftNode.y + leftNode.height,
         style: 'direct',
+        linkProposed,
         proposed,
         branch,
       };
@@ -1650,6 +1820,7 @@ export function buildBottomUpLayout(
       unionY: y,
       cardBottomY,
       style: 'bracket',
+      linkProposed,
       proposed,
       branch,
     };
@@ -1715,31 +1886,49 @@ export function buildBottomUpLayout(
       if (matchedFather && matchedMother) {
         const pairKey = couplePairKey(matchedFather.personId, matchedMother.personId);
         const unionEdge = coupleEdgeByPair.get(pairKey);
+        const bothLinkProposed = Boolean(personObj.fatherLinkProposed || personObj.motherLinkProposed);
         if (unionEdge) {
           edges.push({
             id: `${nodeKeyStr}->${unionEdge.id}`,
             fromNodeKey: nodeKeyStr,
             toNodeKey: unionEdge.id,
+            childPersonId: personObj.id,
+            linkType: 'both',
+            linkProposed: bothLinkProposed,
             fromX: layoutNode.x + layoutNode.width / 2,
             fromY: layoutNode.y,
             toX: unionEdge.unionX,
             toY: unionEdge.unionY,
             bendY,
-            proposed: unionEdge.proposed || personObj.status === 'proposed',
+            proposed:
+              bothLinkProposed ||
+              personObj.status === 'proposed' ||
+              matchedFather.person.status === 'proposed' ||
+              matchedMother.person.status === 'proposed',
             branch: unionEdge.branch,
           });
         } else {
-          for (const pl of [matchedFather, matchedMother]) {
+          for (const [pl, role] of [
+            [matchedFather, 'father'] as const,
+            [matchedMother, 'mother'] as const,
+          ]) {
+            const lp =
+              role === 'father'
+                ? Boolean(personObj.fatherLinkProposed)
+                : Boolean(personObj.motherLinkProposed);
             edges.push({
               id: `${nodeKeyStr}->${pl.nodeKey}`,
               fromNodeKey: nodeKeyStr,
               toNodeKey: pl.nodeKey,
+              childPersonId: personObj.id,
+              linkType: role,
+              linkProposed: lp,
               fromX: layoutNode.x + layoutNode.width / 2,
               fromY: layoutNode.y,
               toX: pl.x + pl.width / 2,
               toY: pl.y + pl.height,
               bendY,
-              proposed: pl.person.status === 'proposed' || personObj.status === 'proposed',
+              proposed: lp || pl.person.status === 'proposed' || personObj.status === 'proposed',
               branch: pl.branch === 'unlinked' ? 'root' : pl.branch,
             });
           }
@@ -1747,16 +1936,25 @@ export function buildBottomUpLayout(
       } else {
         const singleParent = matchedFather || matchedMother;
         if (singleParent) {
+          const role: 'father' | 'mother' = matchedFather ? 'father' : 'mother';
+          const lp =
+            role === 'father'
+              ? Boolean(personObj.fatherLinkProposed)
+              : Boolean(personObj.motherLinkProposed);
           edges.push({
             id: `${nodeKeyStr}->${singleParent.nodeKey}`,
             fromNodeKey: nodeKeyStr,
             toNodeKey: singleParent.nodeKey,
+            childPersonId: personObj.id,
+            linkType: role,
+            linkProposed: lp,
             fromX: layoutNode.x + layoutNode.width / 2,
             fromY: layoutNode.y,
             toX: singleParent.x + singleParent.width / 2,
             toY: singleParent.y + singleParent.height,
             bendY,
-            proposed: singleParent.person.status === 'proposed' || personObj.status === 'proposed',
+            proposed:
+              lp || singleParent.person.status === 'proposed' || personObj.status === 'proposed',
             branch: singleParent.branch === 'unlinked' ? 'root' : singleParent.branch,
           });
         }
@@ -1967,47 +2165,80 @@ export function buildBottomUpLayout(
       if (matchedFather && matchedMother) {
         const pairKey = couplePairKey(matchedFather.personId, matchedMother.personId);
         const unionEdge = gen0CoupleEdgeByPair.get(pairKey);
+        const bothLinkProposed = Boolean(child.fatherLinkProposed || child.motherLinkProposed);
         if (unionEdge) {
           edges.push({
             id: `${childKey}->${unionEdge.id}`,
             fromNodeKey: childKey,
             toNodeKey: unionEdge.id,
+            childPersonId: child.id,
+            linkType: 'both',
+            linkProposed: bothLinkProposed,
             fromX: childNode.x + childNode.width / 2,
             fromY: childNode.y,
             toX: unionEdge.unionX,
             toY: unionEdge.unionY,
             bendY,
-            proposed: child.status === 'proposed' || unionEdge.proposed,
+            proposed:
+              bothLinkProposed ||
+              child.status === 'proposed' ||
+              matchedFather.person.status === 'proposed' ||
+              matchedMother.person.status === 'proposed',
             branch: 'root',
           });
         } else {
-          for (const pNode of [matchedFather, matchedMother]) {
+          for (const [pNode, role] of [
+            [matchedFather, 'father'] as const,
+            [matchedMother, 'mother'] as const,
+          ]) {
+            const lp =
+              role === 'father'
+                ? Boolean(child.fatherLinkProposed)
+                : Boolean(child.motherLinkProposed);
             edges.push({
               id: `${childKey}->${pNode.nodeKey}`,
               fromNodeKey: childKey,
               toNodeKey: pNode.nodeKey,
+              childPersonId: child.id,
+              linkType: role,
+              linkProposed: lp,
               fromX: childNode.x + childNode.width / 2,
               fromY: childNode.y,
               toX: pNode.x + pNode.width / 2,
               toY: pNode.y + pNode.height,
               bendY,
-              proposed: child.status === 'proposed',
+              proposed: lp || child.status === 'proposed' || pNode.person.status === 'proposed',
               branch: 'root',
             });
           }
         }
       } else {
         const singleParent = matchedFather || matchedMother || rootNode;
+        const role: 'father' | 'mother' = matchedFather
+          ? 'father'
+          : matchedMother
+            ? 'mother'
+            : rootNode.person.gender === 'female'
+              ? 'mother'
+              : 'father';
+        const lp =
+          role === 'father'
+            ? Boolean(child.fatherLinkProposed)
+            : Boolean(child.motherLinkProposed);
         edges.push({
           id: `${childKey}->${singleParent.nodeKey}`,
           fromNodeKey: childKey,
           toNodeKey: singleParent.nodeKey,
+          childPersonId: child.id,
+          linkType: role,
+          linkProposed: lp,
           fromX: childNode.x + childNode.width / 2,
           fromY: childNode.y,
           toX: singleParent.x + singleParent.width / 2,
           toY: singleParent.y + singleParent.height,
           bendY,
-          proposed: child.status === 'proposed',
+          proposed:
+            lp || child.status === 'proposed' || singleParent.person.status === 'proposed',
           branch: 'root',
         });
       }
@@ -2024,6 +2255,245 @@ export function buildBottomUpLayout(
       if (addedChildSpousePairs.has(pk)) continue;
       addedChildSpousePairs.add(pk);
       spouseEdges.push(buildSpouseEdgeBetween(partnerNode, spNode, genMinus1Nodes, 'root', 0));
+    }
+  }
+
+  // Place collateral descendants (children of uncles/aunts/siblings on Gen g >= 1)
+  // directly beneath their parents on Gen g - 1 without overlapping existing nodes.
+  const placedMainIds = new Set<string>(nodes.map((n) => n.personId));
+  const spouseEdgeByPair = new Map<string, SpouseEdge>();
+  for (const se of spouseEdges) {
+    spouseEdgeByPair.set(couplePairKey(se.personAId, se.personBId), se);
+  }
+
+  const findClearStartX = (
+    targetGen: number,
+    desiredX: number,
+    groupW: number
+  ): number => {
+    const existing = nodes
+      .filter((n) => n.generation === targetGen)
+      .map((n) => ({ left: n.x, right: n.x + n.width }))
+      .sort((a, b) => a.left - b.left);
+
+    const isFree = (candidateX: number) => {
+      if (candidateX < startX) return false;
+      const candRight = candidateX + groupW;
+      return existing.every(
+        (ex) => candRight + groupGap <= ex.left || candidateX >= ex.right + groupGap
+      );
+    };
+
+    const clampedDesired = Math.max(startX, desiredX);
+    if (isFree(clampedDesired)) return clampedDesired;
+
+    const candidates: number[] = [];
+    for (const ex of existing) {
+      const leftSnap = ex.left - groupGap - groupW;
+      if (isFree(leftSnap)) candidates.push(leftSnap);
+      const rightSnap = ex.right + groupGap;
+      if (isFree(rightSnap)) candidates.push(rightSnap);
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => Math.abs(a - clampedDesired) - Math.abs(b - clampedDesired));
+      return candidates[0];
+    }
+    const maxExistingRight = existing.reduce((acc, ex) => Math.max(acc, ex.right), startX);
+    return maxExistingRight + groupGap;
+  };
+
+  for (let g = maxGen; g >= 1; g--) {
+    const genNodesByPersonId = new Map<string, LayoutNode>();
+    for (const n of nodes) {
+      if (n.generation === g && !genNodesByPersonId.has(n.personId)) {
+        genNodesByPersonId.set(n.personId, n);
+      }
+    }
+    if (genNodesByPersonId.size === 0) continue;
+
+    // Group unplaced children whose father or mother is on generation g
+    const childrenByCouple = new Map<
+      string,
+      {
+        fatherNode?: LayoutNode;
+        motherNode?: LayoutNode;
+        anchorX: number;
+        branch: Exclude<TreeBranch, 'unlinked'>;
+        children: Person[];
+      }
+    >();
+
+    for (const person of Object.values(data.people)) {
+      if (placedMainIds.has(person.id)) continue;
+      const fatherNode = person.fatherId ? genNodesByPersonId.get(person.fatherId) : undefined;
+      const motherNode = person.motherId ? genNodesByPersonId.get(person.motherId) : undefined;
+      if (!fatherNode && !motherNode) continue;
+
+      const key = `${fatherNode?.personId || ''}|${motherNode?.personId || ''}`;
+      let group = childrenByCouple.get(key);
+      if (!group) {
+        let anchorX: number;
+        if (fatherNode && motherNode) {
+          const se = spouseEdgeByPair.get(couplePairKey(fatherNode.personId, motherNode.personId));
+          anchorX = se
+            ? se.unionX
+            : (fatherNode.x + fatherNode.width / 2 + motherNode.x + motherNode.width / 2) / 2;
+        } else {
+          const single = (fatherNode || motherNode)!;
+          anchorX = single.x + single.width / 2;
+        }
+        const parentBranch = (fatherNode || motherNode)!.branch;
+        group = {
+          fatherNode,
+          motherNode,
+          anchorX,
+          branch: parentBranch === 'unlinked' ? 'root' : parentBranch,
+          children: [],
+        };
+        childrenByCouple.set(key, group);
+      }
+      group.children.push(person);
+    }
+
+    const sortedGroups = Array.from(childrenByCouple.values()).sort(
+      (a, b) => a.anchorX - b.anchorX
+    );
+
+    const targetGen = g - 1;
+    const targetY = getRowY(targetGen);
+
+    for (const group of sortedGroups) {
+      const sortedKids = [...group.children].sort(compareByBirthDateAsc);
+      const baseEntries: PositionedRowEntry[] = sortedKids.map((child) => ({
+        person: child,
+        isPrimary: false,
+        isSpouse: false,
+        coupleKey: `${group.fatherNode?.personId || ''}|${group.motherNode?.personId || ''}`,
+      }));
+      const expandedEntries = expandEntriesWithSpouses(baseEntries, data, placedMainIds);
+      const relXs = computeRowPositions(expandedEntries, 0, cardWidth, hGap, groupGap, coupleGap);
+      const groupW = relXs.length > 0 ? relXs[relXs.length - 1] + cardWidth : 0;
+      const groupStartX = findClearStartX(targetGen, group.anchorX - groupW / 2, groupW);
+
+      const newNodesByPersonId = new Map<string, LayoutNode>();
+      const newGroupNodes: LayoutNode[] = [];
+
+      expandedEntries.forEach((entry, idx) => {
+        const p = entry.person;
+        const nodeKey = `collateral.g${targetGen}.${p.id}`;
+        const node: LayoutNode = {
+          nodeKey,
+          personId: p.id,
+          person: p,
+          generation: targetGen,
+          branch: group.branch,
+          x: groupStartX + (relXs[idx] ?? 0),
+          y: targetY,
+          width: cardWidth,
+          height: cardHeight,
+          hasParents: Boolean(p.fatherId || p.motherId),
+          hasProposedParent: Boolean(
+            (group.fatherNode && group.fatherNode.person.status === 'proposed') ||
+              (group.motherNode && group.motherNode.person.status === 'proposed')
+          ),
+          isCollapsed: false,
+          isCommonAncestor: false,
+          isSpouseNode: entry.isSpouse,
+        };
+        nodes.push(node);
+        newGroupNodes.push(node);
+        newNodesByPersonId.set(p.id, node);
+        placedMainIds.add(p.id);
+
+        if (entry.isSpouse) return;
+
+        const bendY = targetY - vGap * 0.48;
+        if (group.fatherNode && group.motherNode) {
+          const se = spouseEdgeByPair.get(
+            couplePairKey(group.fatherNode.personId, group.motherNode.personId)
+          );
+          const bothLinkProposed = Boolean(p.fatherLinkProposed || p.motherLinkProposed);
+          if (se) {
+            edges.push({
+              id: `${nodeKey}->${se.id}`,
+              fromNodeKey: nodeKey,
+              toNodeKey: se.id,
+              childPersonId: p.id,
+              linkType: 'both',
+              linkProposed: bothLinkProposed,
+              fromX: node.x + node.width / 2,
+              fromY: node.y,
+              toX: se.unionX,
+              toY: se.unionY,
+              bendY,
+              proposed:
+                bothLinkProposed ||
+                p.status === 'proposed' ||
+                group.fatherNode.person.status === 'proposed' ||
+                group.motherNode.person.status === 'proposed',
+              branch: group.branch,
+            });
+          } else {
+            for (const [pNode, role] of [
+              [group.fatherNode, 'father'] as const,
+              [group.motherNode, 'mother'] as const,
+            ]) {
+              const lp =
+                role === 'father'
+                  ? Boolean(p.fatherLinkProposed)
+                  : Boolean(p.motherLinkProposed);
+              edges.push({
+                id: `${nodeKey}->${pNode.nodeKey}`,
+                fromNodeKey: nodeKey,
+                toNodeKey: pNode.nodeKey,
+                childPersonId: p.id,
+                linkType: role,
+                linkProposed: lp,
+                fromX: node.x + node.width / 2,
+                fromY: node.y,
+                toX: pNode.x + pNode.width / 2,
+                toY: pNode.y + pNode.height,
+                bendY,
+                proposed: lp || p.status === 'proposed' || pNode.person.status === 'proposed',
+                branch: group.branch,
+              });
+            }
+          }
+        } else {
+          const singleParent = (group.fatherNode || group.motherNode)!;
+          const role: 'father' | 'mother' = group.fatherNode ? 'father' : 'mother';
+          const lp =
+            role === 'father' ? Boolean(p.fatherLinkProposed) : Boolean(p.motherLinkProposed);
+          edges.push({
+            id: `${nodeKey}->${singleParent.nodeKey}`,
+            fromNodeKey: nodeKey,
+            toNodeKey: singleParent.nodeKey,
+            childPersonId: p.id,
+            linkType: role,
+            linkProposed: lp,
+            fromX: node.x + node.width / 2,
+            fromY: node.y,
+            toX: singleParent.x + singleParent.width / 2,
+            toY: singleParent.y + singleParent.height,
+            bendY,
+            proposed: lp || p.status === 'proposed' || singleParent.person.status === 'proposed',
+            branch: group.branch,
+          });
+        }
+      });
+
+      // SpouseEdges for any collateral child + spouse pairs
+      for (const entry of expandedEntries) {
+        if (!entry.spouseOfId) continue;
+        const spNode = newNodesByPersonId.get(entry.person.id);
+        const partnerNode = newNodesByPersonId.get(entry.spouseOfId);
+        if (!spNode || !partnerNode) continue;
+        const pk = couplePairKey(spNode.personId, partnerNode.personId);
+        if (spouseEdgeByPair.has(pk)) continue;
+        const se = buildSpouseEdgeBetween(partnerNode, spNode, newGroupNodes, group.branch, 0);
+        spouseEdges.push(se);
+        spouseEdgeByPair.set(pk, se);
+      }
     }
   }
 

@@ -293,6 +293,56 @@ export function ProfileDrawer({
     }
   };
 
+  const handleToggleParentLinkProposed = async (
+    childObj: Person,
+    role: 'father' | 'mother'
+  ) => {
+    setSaving(true);
+    try {
+      const isCurrentlyProposed =
+        role === 'father' ? Boolean(childObj.fatherLinkProposed) : Boolean(childObj.motherLinkProposed);
+      const nextVal = !isCurrentlyProposed;
+      const payload =
+        role === 'father' ? { fatherLinkProposed: nextVal } : { motherLinkProposed: nextVal };
+      const result = await updatePerson(childObj.id, payload);
+      onTreeUpdated(result.tree);
+      showToast(
+        'ok',
+        nextVal ? 'Relación marcada como provisional.' : 'Relación marcada como confirmada.'
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Error al actualizar la relación.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleSpouseLinkProposed = async (spouseId: string) => {
+    setSaving(true);
+    try {
+      const current = new Set(person.proposedSpouseIds || []);
+      const isCurrentlyProposed =
+        current.has(spouseId) || Boolean(tree.people[spouseId]?.proposedSpouseIds?.includes(person.id));
+      if (isCurrentlyProposed) {
+        current.delete(spouseId);
+      } else {
+        current.add(spouseId);
+      }
+      const result = await updatePerson(person.id, { proposedSpouseIds: Array.from(current) });
+      onTreeUpdated(result.tree);
+      showToast(
+        'ok',
+        !isCurrentlyProposed
+          ? 'Matrimonio marcado como provisional.'
+          : 'Matrimonio marcado como confirmado.'
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Error al actualizar la relación.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDeletePerson = async () => {
     setSaving(true);
     try {
@@ -399,18 +449,12 @@ export function ProfileDrawer({
               <PersonFullName person={person} />
             </h2>
             <p className="text-[15px] text-[var(--text-muted)] mt-1 break-words">
-              {person.birthDate?.trim() ? (
-                formatFullLifespan(person)
-              ) : person.deathDate?.trim() ? (
-                <>
-                  <span className="text-[#d45555] font-medium">Año</span>
-                  {` – ${person.deathDate.trim()}`}
-                </>
-              ) : (
-                <>
-                  {'n. '}
-                  <span className="text-[#d45555] font-medium">Año</span>
-                </>
+              {person.birthDate?.trim() || (
+                <span className="text-[#d45555] font-medium">nacimiento</span>
+              )}
+              {' – '}
+              {person.deathDate?.trim() || (
+                <span className="text-[#d45555] font-medium">muerte</span>
               )}
             </p>
             {person.birthPlace && (
@@ -552,41 +596,79 @@ export function ProfileDrawer({
 
               <div className="space-y-1.5">
                 {father && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectPerson(father.id)}
-                    className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 text-left transition-colors"
-                  >
-                    <PersonAvatar person={father} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
-                        {getFullName(father)}
+                  <div className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2 transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => onSelectPerson(father.id)}
+                      className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                    >
+                      <PersonAvatar person={father} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
+                          {getFullName(father)}
+                        </div>
+                        <div className="text-sm text-[var(--text-muted)]">
+                          Padre {formatLifespan(father) ? `· ${formatLifespan(father)}` : ''}
+                        </div>
                       </div>
-                      <div className="text-sm text-[var(--text-muted)]">
-                        Padre {formatLifespan(father) ? `· ${formatLifespan(father)}` : ''}
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-faint)]" />
-                  </button>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleToggleParentLinkProposed(person, 'father')}
+                      title={
+                        person.fatherLinkProposed
+                          ? 'Relación provisional · clic para confirmar'
+                          : 'Relación confirmada · clic para marcar como provisional'
+                      }
+                      className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        person.fatherLinkProposed
+                          ? 'border-dashed border-[var(--edge-proposed)] text-[var(--edge-proposed)] bg-[var(--edge-proposed)]/10'
+                          : 'border-[var(--border-default)] text-[var(--text-muted)] hover:border-[var(--edge-proposed)] hover:text-[var(--edge-proposed)]'
+                      }`}
+                    >
+                      {person.fatherLinkProposed ? 'Provisional' : 'Confirmada'}
+                    </button>
+                  </div>
                 )}
 
                 {mother && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectPerson(mother.id)}
-                    className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 text-left transition-colors"
-                  >
-                    <PersonAvatar person={mother} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
-                        {getFullName(mother)}
+                  <div className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2 transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => onSelectPerson(mother.id)}
+                      className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                    >
+                      <PersonAvatar person={mother} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-heritage text-[17px] text-[var(--text-primary)] truncate">
+                          {getFullName(mother)}
+                        </div>
+                        <div className="text-sm text-[var(--text-muted)]">
+                          Madre {formatLifespan(mother) ? `· ${formatLifespan(mother)}` : ''}
+                        </div>
                       </div>
-                      <div className="text-sm text-[var(--text-muted)]">
-                        Madre {formatLifespan(mother) ? `· ${formatLifespan(mother)}` : ''}
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-faint)]" />
-                  </button>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleToggleParentLinkProposed(person, 'mother')}
+                      title={
+                        person.motherLinkProposed
+                          ? 'Relación provisional · clic para confirmar'
+                          : 'Relación confirmada · clic para marcar como provisional'
+                      }
+                      className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        person.motherLinkProposed
+                          ? 'border-dashed border-[var(--edge-proposed)] text-[var(--edge-proposed)] bg-[var(--edge-proposed)]/10'
+                          : 'border-[var(--border-default)] text-[var(--text-muted)] hover:border-[var(--edge-proposed)] hover:text-[var(--edge-proposed)]'
+                      }`}
+                    >
+                      {person.motherLinkProposed ? 'Provisional' : 'Confirmada'}
+                    </button>
+                  </div>
                 )}
 
                 {!father && !mother && (
@@ -621,11 +703,15 @@ export function ProfileDrawer({
                         (c.motherId === person.id && c.fatherId === sp.id)
                     ).length;
                     const isExplicitSpouse = person.spouseIds?.includes(sp.id);
+                    const isSpouseProposed = Boolean(
+                      person.proposedSpouseIds?.includes(sp.id) ||
+                        sp.proposedSpouseIds?.includes(person.id)
+                    );
 
                     return (
                       <div
                         key={sp.id}
-                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2.5 transition-colors"
+                        className="w-full rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] px-3 py-2 flex items-center gap-2 transition-colors"
                       >
                         <button
                           type="button"
@@ -649,6 +735,23 @@ export function ProfileDrawer({
                             </div>
                           </div>
                           <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleToggleSpouseLinkProposed(sp.id)}
+                          title={
+                            isSpouseProposed
+                              ? 'Matrimonio provisional · clic para confirmar'
+                              : 'Matrimonio confirmado · clic para marcar como provisional'
+                          }
+                          className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            isSpouseProposed
+                              ? 'border-dashed border-[var(--edge-proposed)] text-[var(--edge-proposed)] bg-[var(--edge-proposed)]/10'
+                              : 'border-[var(--border-default)] text-[var(--text-muted)] hover:border-[var(--edge-proposed)] hover:text-[var(--edge-proposed)]'
+                          }`}
+                        >
+                          {isSpouseProposed ? 'Provisional' : 'Confirmada'}
                         </button>
                         {isExplicitSpouse && (
                           <button
@@ -739,6 +842,12 @@ export function ProfileDrawer({
                     const otherParentId =
                       child.fatherId === person.id ? child.motherId : child.fatherId;
                     const otherParent = otherParentId ? tree.people[otherParentId] : undefined;
+                    const childLinkRole: 'father' | 'mother' =
+                      child.fatherId === person.id ? 'father' : 'mother';
+                    const isChildLinkProposed =
+                      childLinkRole === 'father'
+                        ? Boolean(child.fatherLinkProposed)
+                        : Boolean(child.motherLinkProposed);
                     return (
                       <div
                         key={child.id}
@@ -773,6 +882,23 @@ export function ProfileDrawer({
                             </div>
                           </div>
                           <ChevronRight className="w-4 h-4 text-[var(--text-faint)] shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleToggleParentLinkProposed(child, childLinkRole)}
+                          title={
+                            isChildLinkProposed
+                              ? 'Relación provisional · clic para confirmar'
+                              : 'Relación confirmada · clic para marcar como provisional'
+                          }
+                          className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            isChildLinkProposed
+                              ? 'border-dashed border-[var(--edge-proposed)] text-[var(--edge-proposed)] bg-[var(--edge-proposed)]/10'
+                              : 'border-[var(--border-default)] text-[var(--text-muted)] hover:border-[var(--edge-proposed)] hover:text-[var(--edge-proposed)]'
+                          }`}
+                        >
+                          {isChildLinkProposed ? 'Provisional' : 'Confirmada'}
                         </button>
                         <button
                           type="button"

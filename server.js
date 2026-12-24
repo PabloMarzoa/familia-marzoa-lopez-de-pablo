@@ -274,8 +274,13 @@ app.post('/api/import', (req, res) => {
       status: ALLOWED_STATUSES.has(raw.status) ? raw.status : 'confirmed',
       fatherId: sanitizeOptionalId(raw.fatherId),
       motherId: sanitizeOptionalId(raw.motherId),
+      fatherLinkProposed: Boolean(raw.fatherLinkProposed),
+      motherLinkProposed: Boolean(raw.motherLinkProposed),
       spouseIds: Array.isArray(raw.spouseIds)
         ? raw.spouseIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
+        : [],
+      proposedSpouseIds: Array.isArray(raw.proposedSpouseIds)
+        ? raw.proposedSpouseIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
         : [],
       siblingIds: Array.isArray(raw.siblingIds)
         ? raw.siblingIds.map((sid) => sanitizeOptionalId(sid)).filter(Boolean)
@@ -306,6 +311,13 @@ app.post('/api/import', (req, res) => {
     }
     person.spouseIds = Array.from(
       new Set(person.spouseIds.filter((sid) => sid !== person.id && Boolean(sanitizedPeople[sid])))
+    );
+    person.proposedSpouseIds = Array.from(
+      new Set(
+        (person.proposedSpouseIds || []).filter(
+          (sid) => sid !== person.id && Boolean(sanitizedPeople[sid])
+        )
+      )
     );
     person.siblingIds = Array.from(
       new Set(person.siblingIds.filter((sid) => sid !== person.id && Boolean(sanitizedPeople[sid])))
@@ -401,7 +413,10 @@ app.post('/api/people', (req, res) => {
     status,
     fatherId: fatherId && treeData.people[fatherId] ? fatherId : null,
     motherId: motherId && treeData.people[motherId] ? motherId : null,
+    fatherLinkProposed: Boolean(body.fatherLinkProposed),
+    motherLinkProposed: Boolean(body.motherLinkProposed),
     spouseIds: [],
+    proposedSpouseIds: [],
     siblingIds: [],
     isPrimaryChild: Boolean(body.isPrimaryChild),
     isPrimaryCouple: Boolean(body.isPrimaryCouple),
@@ -673,7 +688,11 @@ app.patch('/api/people/:id', (req, res) => {
     if (cleanFather === personId) {
       return res.status(400).json({ error: 'Una persona no puede ser su propio padre.' });
     }
-    person.fatherId = cleanFather && treeData.people[cleanFather] ? cleanFather : null;
+    const nextFather = cleanFather && treeData.people[cleanFather] ? cleanFather : null;
+    if (nextFather !== person.fatherId && body.fatherLinkProposed === undefined) {
+      person.fatherLinkProposed = false;
+    }
+    person.fatherId = nextFather;
   }
 
   if (body.motherId !== undefined) {
@@ -681,7 +700,52 @@ app.patch('/api/people/:id', (req, res) => {
     if (cleanMother === personId) {
       return res.status(400).json({ error: 'Una persona no puede ser su propia madre.' });
     }
-    person.motherId = cleanMother && treeData.people[cleanMother] ? cleanMother : null;
+    const nextMother = cleanMother && treeData.people[cleanMother] ? cleanMother : null;
+    if (nextMother !== person.motherId && body.motherLinkProposed === undefined) {
+      person.motherLinkProposed = false;
+    }
+    person.motherId = nextMother;
+  }
+
+  if (body.fatherLinkProposed !== undefined) {
+    person.fatherLinkProposed = Boolean(body.fatherLinkProposed);
+  }
+
+  if (body.motherLinkProposed !== undefined) {
+    person.motherLinkProposed = Boolean(body.motherLinkProposed);
+  }
+
+  if (Array.isArray(body.proposedSpouseIds)) {
+    const nextProposed = Array.from(
+      new Set(
+        body.proposedSpouseIds
+          .map((sid) => sanitizeOptionalId(sid))
+          .filter((sid) => sid && sid !== personId && Boolean(treeData.people[sid]))
+      )
+    );
+    const prevProposed = Array.isArray(person.proposedSpouseIds) ? person.proposedSpouseIds : [];
+    const nowIso = new Date().toISOString();
+
+    for (const removedId of prevProposed) {
+      if (!nextProposed.includes(removedId) && treeData.people[removedId]) {
+        const other = treeData.people[removedId];
+        if (Array.isArray(other.proposedSpouseIds)) {
+          other.proposedSpouseIds = other.proposedSpouseIds.filter((sid) => sid !== personId);
+          other.updatedAt = nowIso;
+        }
+      }
+    }
+    for (const addedId of nextProposed) {
+      const other = treeData.people[addedId];
+      if (other) {
+        if (!Array.isArray(other.proposedSpouseIds)) other.proposedSpouseIds = [];
+        if (!other.proposedSpouseIds.includes(personId)) {
+          other.proposedSpouseIds.push(personId);
+          other.updatedAt = nowIso;
+        }
+      }
+    }
+    person.proposedSpouseIds = nextProposed;
   }
 
   if (Array.isArray(body.spouseIds)) {

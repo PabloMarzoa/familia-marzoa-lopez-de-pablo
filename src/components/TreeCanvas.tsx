@@ -41,6 +41,8 @@ interface TreeCanvasProps {
   onQuickAddParent: (personId: string) => void;
   onOpenNewPersonModal: () => void;
   onRequestImportFile: (file: File) => void;
+  onToggleEdgeProposed: (edge: LayoutEdge) => void;
+  onToggleSpouseProposed: (se: SpouseEdge) => void;
 }
 
 const MIN_ZOOM = 0.24;
@@ -105,6 +107,8 @@ export function TreeCanvas({
   onQuickAddParent,
   onOpenNewPersonModal,
   onRequestImportFile,
+  onToggleEdgeProposed,
+  onToggleSpouseProposed,
 }: TreeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -586,18 +590,40 @@ export function TreeCanvas({
               (highlightMode === 'paternal' && edge.branch === 'paternal') ||
               (highlightMode === 'maternal' && edge.branch === 'maternal') ||
               (highlightMode === 'proposed' && edge.proposed);
+            const pathD = buildOrthogonalUpPath(edge);
 
             return (
-              <path
-                key={edge.id}
-                d={buildOrthogonalUpPath(edge)}
-                fill="none"
-                stroke={edge.proposed ? 'var(--edge-proposed)' : 'var(--edge-confirmed)'}
-                strokeWidth={edge.proposed ? 1.9 : 1.8}
-                strokeDasharray={edge.proposed ? '6 5' : undefined}
-                strokeLinecap="round"
-                opacity={isHighlightedEdge ? 0.92 : 0.22}
-              />
+              <g key={edge.id} className="group">
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={edge.proposed ? 'var(--edge-proposed)' : 'var(--edge-confirmed)'}
+                  strokeWidth={edge.proposed ? 2.1 : 1.8}
+                  strokeDasharray={edge.proposed ? '6 5' : undefined}
+                  strokeLinecap="round"
+                  opacity={isHighlightedEdge ? 0.92 : 0.22}
+                  className="transition-opacity group-hover:opacity-100"
+                />
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={16}
+                  data-interactive="true"
+                  className="cursor-pointer pointer-events-auto"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleEdgeProposed(edge);
+                  }}
+                >
+                  <title>
+                    {edge.linkProposed
+                      ? 'Relación provisional · clic para confirmar'
+                      : 'Relación confirmada · clic para marcar como provisional'}
+                  </title>
+                </path>
+              </g>
             );
           })}
 
@@ -608,11 +634,12 @@ export function TreeCanvas({
               (highlightMode === 'paternal' && (se.branch === 'paternal' || se.branch === 'root')) ||
               (highlightMode === 'maternal' && (se.branch === 'maternal' || se.branch === 'root')) ||
               (highlightMode === 'proposed' && se.proposed);
+            const pathD = buildSpouseEdgePath(se);
 
             return (
-              <g key={se.id} opacity={isHighlightedEdge ? 0.95 : 0.22}>
+              <g key={se.id} opacity={isHighlightedEdge ? 0.95 : 0.22} className="group">
                 <path
-                  d={buildSpouseEdgePath(se)}
+                  d={pathD}
                   fill="none"
                   stroke={se.proposed ? 'var(--edge-proposed)' : 'var(--text-accent-soft)'}
                   strokeWidth={2.2}
@@ -627,6 +654,44 @@ export function TreeCanvas({
                   stroke={se.proposed ? 'var(--edge-proposed)' : 'var(--text-accent)'}
                   strokeWidth={2}
                 />
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={16}
+                  data-interactive="true"
+                  className="cursor-pointer pointer-events-auto"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSpouseProposed(se);
+                  }}
+                >
+                  <title>
+                    {se.linkProposed
+                      ? 'Matrimonio provisional · clic para confirmar'
+                      : 'Matrimonio confirmado · clic para marcar como provisional'}
+                  </title>
+                </path>
+                <circle
+                  cx={se.unionX}
+                  cy={se.unionY}
+                  r={12}
+                  fill="transparent"
+                  data-interactive="true"
+                  className="cursor-pointer pointer-events-auto"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSpouseProposed(se);
+                  }}
+                >
+                  <title>
+                    {se.linkProposed
+                      ? 'Matrimonio provisional · clic para confirmar'
+                      : 'Matrimonio confirmado · clic para marcar como provisional'}
+                  </title>
+                </circle>
               </g>
             );
           })}

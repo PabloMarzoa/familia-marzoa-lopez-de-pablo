@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun, Upload, X } from 'lucide-react';
 import type { FamilyTreeData } from './types/family';
-import { fetchTree, importTreeBackup, updateTreeSettings } from './api/client';
+import type { LayoutEdge, SpouseEdge } from './utils/treeLayout';
+import { fetchTree, importTreeBackup, updatePerson, updateTreeSettings } from './api/client';
 import { TreeCanvas } from './components/TreeCanvas';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { AddPersonModal } from './components/AddPersonModal';
@@ -127,6 +128,41 @@ export function App() {
     try {
       const updated = await updateTreeSettings({ rootPersonId: personId });
       setTree(updated);
+    } catch {
+      // Handled gracefully
+    }
+  };
+
+  const handleToggleEdgeProposed = async (edge: LayoutEdge) => {
+    if (!tree) return;
+    const nextProposed = !edge.linkProposed;
+    const payload =
+      edge.linkType === 'father'
+        ? { fatherLinkProposed: nextProposed }
+        : edge.linkType === 'mother'
+          ? { motherLinkProposed: nextProposed }
+          : { fatherLinkProposed: nextProposed, motherLinkProposed: nextProposed };
+    try {
+      const res = await updatePerson(edge.childPersonId, payload);
+      setTree(res.tree);
+    } catch {
+      // Handled gracefully
+    }
+  };
+
+  const handleToggleSpouseProposed = async (se: SpouseEdge) => {
+    if (!tree) return;
+    const personA = tree.people[se.personAId];
+    if (!personA) return;
+    const current = new Set(personA.proposedSpouseIds || []);
+    if (se.linkProposed) {
+      current.delete(se.personBId);
+    } else {
+      current.add(se.personBId);
+    }
+    try {
+      const res = await updatePerson(se.personAId, { proposedSpouseIds: Array.from(current) });
+      setTree(res.tree);
     } catch {
       // Handled gracefully
     }
@@ -287,6 +323,8 @@ export function App() {
           }}
           onOpenNewPersonModal={() => setAddModalConfig({ open: true })}
           onRequestImportFile={handleRequestImportFile}
+          onToggleEdgeProposed={handleToggleEdgeProposed}
+          onToggleSpouseProposed={handleToggleSpouseProposed}
         />
 
         {selectedPerson && (

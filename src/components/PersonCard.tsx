@@ -210,13 +210,23 @@ export function PersonCard({
         )}
       </button>
 
-      {/* Tier 2: Both Surnames stacked (1st surname top, 2nd surname below) */}
+      {/* Tier 2: First Name + Both Surnames stacked */}
       {tier === 'surname' && (
         <div className="w-full text-center px-1">
+          {person.firstName?.trim() &&
+            Boolean(person.lastName?.trim() || person.secondLastName?.trim()) && (
+              <div
+                className={`font-heritage font-medium tracking-wide text-[var(--text-primary)] leading-tight truncate mb-0.5 ${
+                  isCompactPortrait ? 'text-[15px]' : 'text-[18px]'
+                }`}
+              >
+                {person.firstName.trim()}
+              </div>
+            )}
           <div
             className={`font-heritage font-medium tracking-wide text-[var(--text-primary)] leading-tight truncate ${
               person.firstSurnameItalic ? 'italic' : ''
-            } ${isCompactPortrait ? 'text-[18px]' : 'text-[21px]'}`}
+            } ${isCompactPortrait ? 'text-[17.5px]' : 'text-[20.5px]'}`}
           >
             {firstSurname}
           </div>
@@ -224,7 +234,7 @@ export function PersonCard({
             <div
               className={`font-heritage font-normal tracking-wide text-[var(--text-secondary)] leading-tight truncate mt-0.5 ${
                 person.secondSurnameItalic ? 'italic' : ''
-              } ${isCompactPortrait ? 'text-[15.5px]' : 'text-[18px]'}`}
+              } ${isCompactPortrait ? 'text-[15px]' : 'text-[17.5px]'}`}
             >
               {secondSurname}
             </div>
@@ -236,11 +246,11 @@ export function PersonCard({
       {tier === 'name' && (
         <div className="w-full text-center px-1">
           <div
-            className={`font-heritage leading-snug font-medium text-[var(--text-primary)] line-clamp-2 ${
+            className={`font-heritage leading-snug font-medium text-[var(--text-primary)] ${
               isCompactPortrait ? 'text-[15px]' : 'text-[18px]'
             }`}
           >
-            <PersonFullName person={person} />
+            <PersonFullName person={person} stacked />
           </div>
         </div>
       )}
@@ -249,30 +259,16 @@ export function PersonCard({
       {(tier === 'standard' || tier === 'detail') && isCompactPortrait && (
         <div className="w-full flex flex-col items-center text-center min-w-0">
           <PersonAvatar person={person} size="card-sm" />
-          <div className="font-heritage text-[15.5px] leading-tight font-medium text-[var(--text-primary)] line-clamp-2 mt-1.5 w-full">
-            <PersonFullName person={person} />
+          <div className="font-heritage text-[15px] leading-tight font-medium text-[var(--text-primary)] mt-1.5 w-full">
+            <PersonFullName person={person} stacked />
           </div>
           <div
-            title={fullLifespan || 'Nacimiento: Año'}
+            title={fullLifespan || 'nacimiento – muerte'}
             className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate w-full"
           >
-            {birthDisplay ? (
-              deathDisplay ? (
-                `${birthDisplay} – ${deathDisplay}`
-              ) : (
-                `n. ${birthDisplay}`
-              )
-            ) : deathDisplay ? (
-              <>
-                <span className="text-[#d45555] font-medium">Año</span>
-                {` – ${deathDisplay}`}
-              </>
-            ) : (
-              <>
-                {'n. '}
-                <span className="text-[#d45555] font-medium">Año</span>
-              </>
-            )}
+            {birthDisplay || <span className="text-[#d45555] font-medium">nacimiento</span>}
+            {' – '}
+            {deathDisplay || <span className="text-[#d45555] font-medium">muerte</span>}
           </div>
           {tier === 'detail' && birthPlace && (
             <div
@@ -316,31 +312,17 @@ export function PersonCard({
       {(tier === 'standard' || tier === 'detail') && !isCompactPortrait && (
         <div className="w-full flex flex-col items-center text-center min-w-0">
           <PersonAvatar person={person} size="card-lg" />
-          <div className="font-heritage text-[17.5px] leading-tight font-medium text-[var(--text-primary)] line-clamp-2 mt-2 w-full">
-            <PersonFullName person={person} />
+          <div className="font-heritage text-[17px] leading-tight font-medium text-[var(--text-primary)] mt-2 w-full">
+            <PersonFullName person={person} stacked />
           </div>
 
           <div
-            title={fullLifespan || 'Nacimiento: Año'}
+            title={fullLifespan || 'nacimiento – muerte'}
             className="text-[13.5px] text-[var(--text-muted)] mt-0.5 truncate w-full"
           >
-            {birthDisplay ? (
-              deathDisplay ? (
-                `${birthDisplay} – ${deathDisplay}`
-              ) : (
-                `n. ${birthDisplay}`
-              )
-            ) : deathDisplay ? (
-              <>
-                <span className="text-[#d45555] font-medium">Año</span>
-                {` – ${deathDisplay}`}
-              </>
-            ) : (
-              <>
-                {'n. '}
-                <span className="text-[#d45555] font-medium">Año</span>
-              </>
-            )}
+            {birthDisplay || <span className="text-[#d45555] font-medium">nacimiento</span>}
+            {' – '}
+            {deathDisplay || <span className="text-[#d45555] font-medium">muerte</span>}
           </div>
 
           {((tier === 'standard' && generation <= 1) || tier === 'detail') && birthPlace && (
